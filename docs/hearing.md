@@ -1,0 +1,90 @@
+# Hearing and reply lag: the toys get their own ears (Nov 28)
+
+![Words heard wrong by each recogniser on each toy's mic](img/hearing-words.png)
+
+![Reply lag before and after, by stage](img/hearing-lag.png)
+
+Redraw both with `python tools/hearing/plot_hearing.py`.
+
+Code: `brain/hear.py` (the ears), hooks in `brain/director.py` (`_ears_text`, `ears_pause`, `_own_voice`), `brain/llm.py`
+(the spare conversation), `brain/atoms.py` (the mic restart click), `brain/vad.py` (level, the early start).
+Settings: `EARS*` and `END_SILENCE_MS` in `brain/config.py`. `SENTIENT_EARS=0` goes back to Gemma hearing the audio itself.
+
+## What was wrong
+The round 9 spoken test lost 4 of 38 turns to hearing. Measured on 71 lines the Mac spoke to the three toys, each mic recorded
+raw (`tools/hearing/`):
+
+- **Gemma's own hearing got 21% of the words wrong on the loudest mic** and 26-28% on the other two. "Love" became "like",
+  the toy's name was dropped, and sometimes the HEARD line was its own answer.
+- **The fast recogniser that checked Gemma's transcript found only 3 words in 10.** The heard guard threw a turn away when the
+  two disagreed, so a good transcript was dropped because the witness was poor.
+- **A mic that starts again after its toy spoke opens with a click** twenty times louder than a voice. The clip's level was set
+  by its loudest sample, so with a click in it the child's words reached Gemma 3 to 9 times too quiet (2 of 8 clips in one run).
+- **After a pause mid-sentence the first half was heard twice** ("You're my best friend. You're my best friend, Penny.").
+- **Lag.** From the child's last word to the toy's first: 0.5 s waiting for the end, 1.4 s for Gemma to take in the audio and
+  start, 0.4 s to finish a sentence, 0.7 s for the voice. Past 2.5 s a "Hmm!" plays first, which pushed the real answer to 4 s.
+
+## What changed
+1. **Ears first.** Parakeet (NVIDIA parakeet-tdt-0.6b-v2, int8, sherpa-onnx, CPU) writes the words down in 0.2-0.3 s and gets
+   1-3% of them wrong on any of the three mics. Gemma gets the words as text and no audio.
+2. **No HEARD line asked for.** Writing the child's words out again cost half a second before the first toy line.
+3. **Rules decide before the model.** Stop, a joke from the list, "I'll read you a story", a toy's name, "who am I?" and a look
+   are settled from the words at once; stop and jokes need no model call.
+4. **The ears start during the closing pause.** 0.2 s into a pause the loudest mic's words so far are written down. If the
+   pause is the end, they are ready and the turn starts with no wait.
+5. **The wait for the end is 0.4 s, not 0.5 s.** 7 of the 71 lines have an inner pause of 0.4 s or more and 6 of 0.5 s, so
+   almost no extra sentence is split. 0.35 s would split 11.
+6. **A spare conversation.** A cancelled LiteRT conversation answers nothing after, and a fresh one reads the 1,500-token
+   system prompt first. That made every answer after a mid-sentence pause 2-3 s late. A second conversation is kept ready and
+   takes over at once (0.25 s to the first word). The warm-up message now gets one word back, not two seconds of chatter
+   (3.6 s to 2.3 s for a fresh conversation).
+7. **A toy's own words are not answered.** The ears write down even the faint leftover of a toy's line after echo cancelling
+   ("I'm all", from Penny's "Okay! I'm all ears."). Words heard while a line is playing that are a run of that line are ignored.
+8. **The restart click is passed on as 40 ms of quiet**, and the level is set by the 99.9th percentile, not the loudest sample.
+9. **A sentence put together after a pause holds each half once.**
+
+## Result
+Same 38 spoken lines, same day, same model (stock Gemma 4 E2B, LiteRT, Jetson), toys speaking out loud:
+
+| | Gemma hears the audio | Ears first |
+|---|---|---|
+| Lines answered | 36 | 38 |
+| Lines heard word for word | 23 | 35 |
+| Child's last word to the toy's first word, median | 4.2 s | 1.9 s |
+| Same, 9 lines in 10 are faster than | 5.8 s | 2.6 s |
+
+The three lines not heard word for word: "joke" came out as "junk", one story sentence was split at its comma, and "Bye!" after
+a pause is too short to count as speech (it was before, too). Five system sounds and chimes got no reply.
+
+## Tried and not adopted
+- **Combining the three mics** (aligned by cross-correlation, weighted by each mic's signal to noise, summed). It helped the
+  weaker recognisers (Moonshine base 8.6% to 5.7%, Moonshine tiny 13.0% to 10.5%) and did nothing for Parakeet (2.3% against
+  1.3-3.0% for single mics): in a quiet room every mic is already good enough. Worth another look with real room noise.
+- **Moonshine base** (8-9% wrong, 0.2 s) and **Whisper base.en** (6%, 0.7 s): worse or slower than Parakeet. Moonshine returns
+  nothing when the clip opens with a second of quiet, so it needs trimming.
+- **A bigger streaming recogniser** (zipformer 2023-06-26): 46% wrong on these short lines.
+- **Noise filter and a 100 Hz high-pass** before the recogniser: no gain.
+- **Kitten voice**: fp32 against int8 and 2, 4 or 6 threads. int8 with all cores (as it runs) is the fastest, 0.13 x real time.
+
+## Limits
+- Every number here is from the Mac's synthetic voices. A real child's speech is harder for any recogniser; the first test
+  with a child should compare `SENTIENT_EARS=1` and `0`.
+- Parakeet takes about 1 GB of RAM next to Gemma (the Jetson has 2 GB to spare).
+- The small streaming recogniser still runs for story mode's fast sounds. It hears little; story mode is the next thing to
+  move to the new ears.
+
+## Install
+```
+cd /data/sentient/offline/asr
+curl -LO https://github.com/k2-fsa/sherpa-onnx/releases/download/asr-models/sherpa-onnx-nemo-parakeet-tdt-0.6b-v2-int8.tar.bz2
+tar xjf sherpa-onnx-nemo-parakeet-tdt-0.6b-v2-int8.tar.bz2
+```
+Without the folder the brain logs "ears off" and Gemma hears the audio as before.
+
+## Measure again
+1. Brain with `SENTIENT_DEBUG_RECORD=1`. On the Mac: `tools/hearing/record.sh c1 - 47` (says each line of `lines.txt`, saves every
+   mic). Synthetic voices only; keep recordings out of git.
+2. `python tools/hearing/variants.py c1 v` cuts each line the way the brain does, per mic and combined.
+3. On the Jetson, brain stopped: `asr_eval.py v out.json parakeet raw_penny raw_dyno raw_sage` (any recogniser unpacked under
+   `ASR_DIR`), `hear_eval.py gemma v out.json A_penny_peak` for Gemma's own hearing, `lag.py` for the model's start time.
+4. Reply lag by stage from a live run: `latsum.py` on the brain's `latency:` log lines.

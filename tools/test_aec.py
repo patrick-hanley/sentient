@@ -391,3 +391,22 @@ class DirectorGlueTests(unittest.TestCase):
 
 if __name__ == "__main__":
     unittest.main()
+
+
+class MicRestartTests(unittest.TestCase):
+    def test_the_click_of_a_mic_starting_again_is_passed_on_as_quiet(self):
+        """After its toy played a clip the mic stream starts again with a step to about -9400 that dies away in 30 ms
+        (measured Nov 28): twenty times a voice, and the level of the whole clip was set by it."""
+        hub, a = CaptureStampTests().make_hub()
+        voice, click = np.full(320, 100, np.int16), np.full(320, -9000, np.int16)
+        hub._handle(CaptureStampTests.pkt(1, voice), "10.0.0.2", 0)
+        self.assertLess(abs(a.rms - 20.0), 0.1)                   # the first packet ever is passed on as it is
+        a.last_mic -= 1.0                                         # the stream stopped for a second (the toy was playing)
+        hub._handle(CaptureStampTests.pkt(2, click), "10.0.0.2", 0)
+        hub._handle(CaptureStampTests.pkt(3, click), "10.0.0.2", 0)
+        self.assertLess(a.rms, 20.0)                              # 40 ms of quiet, not the click
+        hub._handle(CaptureStampTests.pkt(4, voice), "10.0.0.2", 0)
+        self.assertLess(abs(a.rms - (0.8 * 0.8 * 0.8 * 20 + 20)), 0.1)
+        a.last_mic -= 0.05                                        # a packet or two lost: not a restart
+        hub._handle(CaptureStampTests.pkt(7, click), "10.0.0.2", 0)
+        self.assertGreater(a.rms, 1000)

@@ -214,15 +214,69 @@ class EarlyStopTests(unittest.TestCase):
         b = LiteRTBackend.__new__(LiteRTBackend)
         b.conv, b.turns, b.lm = Conv(), 0, None
         b.new_conversation = lambda: log.append("new")
+        b._at_hand = lambda: log.append("read")  # the fresh conversation reads the system prompt at once, off the turn's thread
         s = b.stream("hi")
         next(s)
         s.close()
-        self.assertEqual(log, ["chunk0", "cancel", "drained", "new"])
+        for _ in range(100):
+            if "read" in log:
+                break
+            time.sleep(0.01)
+        self.assertEqual(log, ["chunk0", "cancel", "drained", "new", "read"])
         self.assertTrue(LiteRTBackend._lock.acquire(blocking=False))   # released
         LiteRTBackend._lock.release()
         log.clear()
         self.assertEqual(b.ask("hi").split(), ["w0", "w1", "w2", "w3", "w4"])   # a full read never cancels
         self.assertNotIn("cancel", log)
+
+    def test_a_cancelled_turn_goes_on_with_the_spare_conversation(self):
+        from brain.llm import LiteRTBackend
+        made = []
+
+        class Conv:
+            def __init__(self):
+                self.msgs, self.cancelled = [], False
+                made.append(self)
+
+            def send_message_async(self, msg):
+                self.msgs.append(msg)
+                return iter([{"content": [{"type": "text", "text": "w0 "}]}, {"content": [{"type": "text", "text": "w1 "}]}])
+
+            def cancel_process(self):
+                self.cancelled = True
+
+        b = LiteRTBackend.__new__(LiteRTBackend)
+        b.lm, b.turns, b.notes = None, 0, ""
+        b._fresh = Conv
+        b.conv = Conv()
+        b._spare_up()                                   # a second conversation reads the system prompt; then the first is read again
+        spare = b.spare
+        self.assertEqual((spare.msgs, b.conv.msgs), ([b.WARM], [b.WARM]))
+        first = b.conv
+        s = b.stream("I'm sad.")
+        next(s)
+        s.close()                                       # the child went on: cancelled
+        for _ in range(100):
+            if len(spare.msgs) == 2:
+                break
+            time.sleep(0.01)
+        self.assertTrue(first.cancelled)
+        self.assertIs(b.conv, spare)                    # the spare took over at once, no fresh conversation
+        self.assertIsNone(b.spare)
+        self.assertEqual(spare.msgs, [b.WARM, b.WARM])  # ...and was read once, to be the one at hand
+        self.assertEqual(b.ask("I'm sad. Nobody played with me today.").split(), ["w0", "w1"])
+        b.maybe_warm()                                  # right after the cancel the answer comes first: no new spare yet
+        time.sleep(0.05)
+        self.assertIsNone(b.spare)
+        b._cut_t = 0.0
+        b.maybe_warm()                                  # after a later turn: a new spare is made
+        for _ in range(100):
+            if b.spare is not None and not b._warming:
+                break
+            time.sleep(0.01)
+        self.assertIsNotNone(b.spare)
+        b.set_notes("Likes trains.")                    # new notes: the spare read the old ones
+        self.assertIsNone(b.spare)
 
 
 class PetTests(unittest.TestCase):
@@ -360,12 +414,18 @@ class HeardGuardTests(unittest.TestCase):
     def test_the_child_going_on_over_the_first_sound_is_one_turn(self):
         d, hub, voices = director(Model(["HEARD: I'm sad. Nobody played with me today.\nPENNY: That sounds lonely."]))
         first, rest = utt("penny"), utt("dyno")
+        rest.start, rest.end = first.end + 0.2, first.end + 1.2      # the rest began after the first part was handed over
         d._cur_utt = first                      # a turn for the first part is running, nothing answered yet
         d.barge_in("dyno")
         d._cur_utt = None
         u = d._continued(rest)
         self.assertEqual((u.toy, u.start), ("penny", first.start))
         self.assertEqual(len(u.pcm), len(first.pcm) + len(rest.pcm) + int(config.CONTINUE_GAP_S * config.SAMPLE_RATE))
+        # a rest whose lead-in reaches 0.5 s back into the first part: that half second is not heard twice
+        d._cont = (first, time.time())
+        rest.start = first.end - 0.5
+        u = d._continued(rest)
+        self.assertEqual(len(u.pcm), len(first.pcm) + len(rest.pcm) - 8000 + int(config.CONTINUE_GAP_S * config.SAMPLE_RATE))
         self.assertIs(d._continued(rest), rest)                       # used once
 
     def test_a_child_talking_again_before_any_answer_holds_the_turn(self):
@@ -573,3 +633,93 @@ class ISpyStartTests(unittest.TestCase):
 
 if __name__ == "__main__":
     unittest.main()
+
+
+class EarsTests(unittest.TestCase):
+    """The ears (brain/hear.py) write the child's words down and the model gets text; fakes only."""
+
+    def setUp(self):
+        p = patch.object(config, "PLAY_FILLERS", False)
+        p.start()
+        self.addCleanup(p.stop)
+
+    def turn(self, replies, heard, toy="penny"):
+        import types
+        model = Model(replies)
+        d, hub, voices = director(model)
+        d.stt = types.SimpleNamespace(ok=True, transcribe=lambda pcm: heard)
+        d._turn(utt=utt(toy))
+        return d, model, voices
+
+    def test_the_model_gets_the_words_as_text_and_no_audio(self):
+        d, model, voices = self.turn(["PENNY: Fish and squid."], "What do penguins eat?")
+        self.assertEqual(voices.said, [("penny", "Fish and squid.")])
+        self.assertIn('The child said: "What do penguins eat?"', model.calls[0]["text"])
+        self.assertIn("no HEARD line", model.calls[0]["text"])
+        self.assertIsNone(model.calls[0]["wav"])
+        self.assertEqual(d.last_heard, "What do penguins eat?")
+
+    def test_a_noise_with_no_words_gets_no_reply_and_no_model_call(self):
+        for nothing in ("", "Mm.", "uh"):
+            d, model, voices = self.turn(["PENNY: Hello!"], nothing)
+            self.assertEqual((voices.said, model.calls), ([], []), nothing)
+
+    def test_stop_and_a_joke_need_no_model(self):
+        d, model, voices = self.turn(["PENNY: Chatter."], "Stop talking.")
+        self.assertEqual((voices.said, model.calls), ([("penny", canned.LISTENING["penny"])], []))
+        d, model, voices = self.turn(["PENNY: Chatter."], "Penny, tell me a joke.")
+        self.assertEqual(model.calls, [])
+        self.assertEqual(len(voices.said), 1)
+
+    def test_a_named_toy_answers_alone(self):
+        d, model, voices = self.turn(["SAGE: Seven plus five is twelve.\nDYNO: Roar!"], "Sage, what is seven plus five?")
+        self.assertEqual(voices.said, [("sage", "Seven plus five is twelve.")])
+
+    def test_ears_that_fail_leave_the_model_to_listen(self):
+        import types
+        model = Model(["HEARD: hello there\nPENNY: Hello!"])
+        d, hub, voices = director(model)
+        d.stt = types.SimpleNamespace(ok=True, transcribe=lambda pcm: 1 / 0)
+        d._turn(utt=utt("penny"))
+        self.assertEqual(voices.said, [("penny", "Hello!")])
+        self.assertIsNotNone(model.calls[0]["wav"])
+
+    def test_words_written_down_during_the_closing_pause_are_used(self):
+        import types
+        import numpy as np
+        d, hub, voices = director(Model(["PENNY: Hi."]))
+        heard = []
+        d.stt = types.SimpleNamespace(ok=True, transcribe=lambda pcm: heard.append(len(pcm)) or "Hello toys.")
+        u = utt("penny")
+        u.last_voiced_received = time.monotonic()
+        seg = types.SimpleNamespace(toy="penny", start=u.start, last_voiced_received=u.last_voiced_received, active=True,
+                                    voiced=30, voiced_rms=30 * 500.0, buf=[np.zeros(320, np.int16)] * 60)
+        quiet = types.SimpleNamespace(toy="dyno", active=True, voiced=30, voiced_rms=30 * 200.0, buf=[])
+        d.segs = {"penny": seg, "dyno": quiet}
+        d.ears_pause(quiet)                       # not the loudest mic: nothing starts
+        self.assertIsNone(getattr(d, "_early", None))
+        d.ears_pause(seg)
+        self.assertEqual(d._ears_text(u), "Hello toys.")
+        self.assertEqual(len(heard), 1)           # written down once, during the pause
+        u.last_voiced_received += 0.4             # the child said more after the pause: heard afresh
+        self.assertEqual(d._ears_text(u), "Hello toys.")
+        self.assertEqual(len(heard), 2)
+
+    def test_a_toys_own_words_heard_by_another_mic_are_not_answered(self):
+        import types
+        d, hub, voices = director(Model(["DYNO: Ready for anything!"]))
+        d.stt = types.SimpleNamespace(ok=True, transcribe=lambda pcm: "I'm all")
+        u = utt("dyno")
+        hub.said_log = [(u.end - 1.5, "penny", "Okay! I'm all ears.")]       # Penny was saying this while the words came in
+        d._turn(utt=u)
+        self.assertEqual(voices.said, [])
+        hub.said_log = [(u.end - 60, "penny", "Okay! I'm all ears.")]        # a minute ago: the child may well say the same words
+        d._turn(utt=u)
+        self.assertEqual(voices.said, [("dyno", "Ready for anything!")])
+        d.stt.transcribe = lambda pcm: "What do penguins eat?"                # other words over a toy's line: the child cutting in
+        hub.said_log = [(u.end - 1.5, "penny", "Okay! I'm all ears.")]
+        d2, hub2, voices2 = director(Model(["PENNY: Fish."]))
+        d2.stt = d.stt
+        hub2.said_log = hub.said_log
+        d2._turn(utt=utt("penny"))
+        self.assertEqual(voices2.said, [("penny", "Fish.")])

@@ -29,6 +29,8 @@ NAMES = {k: t["name"].upper() for k, t in config.TOYS.items()}
 # Whisper's classic hallucinations on noise / silence
 HALLUCINATIONS = {"", "you", "thank you", "thanks", "thanks for watching", "thank you for watching", "bye",
                   "blank_audio", "silence", "music", "applause", "subtitles by the amaraorg community"}
+# what the ears write for a cough, a click or a hum: not words, no reply
+NOT_WORDS = {"", "mm", "mhm", "hmm", "hm", "uh", "um", "ah", "oh", "eh", "huh", "mmm", "uh huh"}
 LINE = re.compile(r"^\s*[*#\-\s]*(HEARD|" + "|".join(NAMES.values()) + r")\s*[*]*\s*:\s*(.*)$", re.I)
 
 
@@ -743,7 +745,11 @@ class Director:
             return u
         first = c[0]
         gap = np.zeros(int(config.CONTINUE_GAP_S * config.SAMPLE_RATE), dtype=first.pcm.dtype)
-        u = dataclasses.replace(u, toy=first.toy, start=first.start, pcm=np.concatenate([first.pcm, gap, u.pcm]),
+        # the second part opens with a second of audio from before its first word, and after a short pause that second holds
+        # the first part again ("You're my best friend. You're my best friend, Penny.", live Nov 28): only what came after it is kept
+        again = int(max(0.0, first.end - u.start) * config.SAMPLE_RATE)
+        rest = u.pcm[min(again, max(0, len(u.pcm) - int(0.3 * config.SAMPLE_RATE))):]
+        u = dataclasses.replace(u, toy=first.toy, start=first.start, pcm=np.concatenate([first.pcm, gap, rest]),
                                 rms=max(first.rms, u.rms), speech_ms=first.speech_ms + u.speech_ms)
         u.continued = True
         log.info("the child went on: two parts answered as one turn (%.1fs)", len(u.pcm) / config.SAMPLE_RATE)
@@ -796,6 +802,60 @@ class Director:
 
     _FILL = frozenset("a an and are at be but can did do does for from have i i'm in is it it's me my no not of oh ok okay on or so "
                       "that the then there this to too um was we what when with yes you your".split())
+
+    def _own_voice(self, said: str, utt) -> bool:
+        """Are these words a toy's own, picked up by another toy's mic while it spoke? The ears write down even the faint
+        leftover of a toy's line after echo cancelling ("I'm all", from Penny's "Okay! I'm all ears.", was answered as the child's,
+        live Nov 28). True when the words were heard while a line was playing and are a run of that line's words."""
+        words = lambda t: re.findall(r"[a-z']+", t.lower())
+        w = words(said)
+        if not w:
+            return False
+        u1 = utt.end - config.END_SILENCE_MS / 1000              # when the words were said (wall clock), from first to last
+        u0 = u1 - (utt.speech_ms or 1000 * len(utt.pcm) / config.SAMPLE_RATE) / 1000
+        for t0, _toy, text in list(getattr(self.hub, "said_log", ())):
+            lw = words(re.sub(r"\{[a-z_]+\}", " ", text))
+            if not lw or u1 < t0 - 0.3 or u0 > t0 + 0.45 * len(lw) + 2.0:      # not while this line was playing (about 0.4 s a word)
+                continue
+            run = difflib.SequenceMatcher(None, w, lw, autojunk=False).find_longest_match(0, len(w), 0, len(lw)).size
+            if run >= max(1, round(0.7 * len(w))) and (len(w) > 1 or len(lw) <= 3 or u0 > t0):
+                return True
+        return False
+
+    def ears_pause(self, seg):
+        """A mic has gone quiet after words (vad.Segmenter, config.EARS_EARLY_MS). If this is the mic the turn will use (the
+        loudest of those hearing the words), the ears start now, so the words are ready when the pause proves to be the end."""
+        stt = getattr(self, "stt", None)
+        if not config.EARS_EARLY_MS or stt is None or not stt.ok or self.paused or self._story_on() or getattr(self.hub, "talking", None):
+            return
+        mean = lambda g: g.voiced_rms / max(1, g.voiced)
+        if any(g is not seg and g.active and mean(g) > mean(seg) for g in self.segs.values()):
+            return
+        e = {"toy": seg.toy, "start": seg.start, "voiced": seg.last_voiced_received, "done": threading.Event(), "text": None}
+        pcm = np.concatenate(seg.buf)
+        self._early = e
+
+        def run():
+            try:
+                e["text"] = nonspeech.clean(stt.transcribe(pcm))
+            except Exception:  # noqa: BLE001
+                log.exception("early ears failed")
+            finally:
+                e["done"].set()
+        threading.Thread(target=run, daemon=True, name="ears-early").start()
+
+    def _ears_text(self, utt) -> str:
+        """What the ears (brain/hear.py) made of this utterance; nonspeech.clean keeps only the words. Words written down during
+        the closing pause (ears_pause) are used when nothing was said after them."""
+        e = getattr(self, "_early", None)
+        if e and not getattr(utt, "continued", False) and utt.last_voiced_received is not None and abs(e["start"] - utt.start) < 0.5:
+            # the same mic and nothing said since; or a louder mic (a quieter one can end first and win the turn: live Nov 28,
+            # a third of the turns) that heard the same words to their end or a little further
+            late = e["voiced"] - utt.last_voiced_received
+            if (abs(late) < 0.03 if e["toy"] == utt.toy else -0.1 < late < 0.6):
+                if e["done"].wait(1.5) and e["text"] is not None:
+                    return e["text"]
+        return nonspeech.clean(self.stt.transcribe(utt.pcm))
 
     def _ears_heard(self, utt) -> list[str]:
         """What the fast recogniser made of this utterance: its word runs, the longest first."""
@@ -973,13 +1033,39 @@ class Director:
             wav = None
             said = ""
             vox = None
+            stt = getattr(self, "stt", None)
+            stt = stt if utt and stt is not None and stt.ok else None
+            hears = self.llm.hears_audio
             if utt:
                 vox = self._start_voice(utt, toy)     # who is talking: a voice print, in parallel with the prompt (~85 ms)
                 wav = self._wav(utt.pcm)
                 debugrec.save("in", toy, normalize(utt.pcm).tobytes())
                 tmp_files.append(wav)
                 prompt += f"[HEARD BY] {NAMES[toy]} (closest to the child).\n"
-                if self.llm.hears_audio:
+                if stt:       # the ears (brain/hear.py) write the words down; the model gets text
+                    try:
+                        with trace.span("stt_ms"):
+                            said = self._ears_text(utt)
+                        trace.mark("stt_done_ms")
+                    except Exception:  # noqa: BLE001 - the ears must never cost a turn: the model listens itself
+                        log.exception("ears failed; the model hears this one itself")
+                        stt, said = None, ""
+                hears = self.llm.hears_audio and not stt
+                if stt:
+                    if not said.strip() or re.sub(r"[^a-z ]", "", said.lower()).strip() in NOT_WORDS:
+                        log.info("ignored non-speech")
+                        status = "ignored_non_speech"
+                        return
+                    if self._own_voice(said, utt):
+                        log.info("ignored a toy's own words")
+                        status = "ignored_non_speech"
+                        return
+                    self.last_heard = tl["heard"] = said
+                    self._remember(said)
+                    self.live.child_text(said)   # metrics: reduced to numbers/tags at once, the words are not kept
+                    # no HEARD line asked for: writing the child's words out again cost half a second before the first toy line
+                    prompt += f'The child said: "{said}"\nReply with the toy lines only: no HEARD line.'
+                elif hears:
                     prompt += (story.LISTEN + (story.LISTEN_SOUNDS if config.STORY_MODEL_SOUNDS else "")) if story_on else \
                         "The child just spoke (audio attached). Reply."
                 else:
@@ -1097,6 +1183,7 @@ class Director:
             prompt = "".join(b + "\n" for b in (notes, topics) if b) + prompt
 
             def dispatched(who, text):
+                getattr(self.hub, "note_said", lambda *_a: None)(who, text)
                 self.live.toy_line(text)   # metrics: question/invite flags only
                 self.last_lines.append((who, text))
                 self.last_latency = trace.snapshot()["milestones_ms"]["first_audio_post_ms"] / 1000
@@ -1111,7 +1198,7 @@ class Director:
                 """Once per turn, before anything is spoken: was this utterance really said? (config.HEARD_GUARD)"""
                 if "hg" in tl:
                     return tl["hg"]
-                check = bool(utt) and self.llm.hears_audio and not said and not story_on and not stop_now and not story_now
+                check = bool(utt) and hears and not said and not story_on and not stop_now and not story_now
                 verdict, ears_text = self._heard_gate(utt, text) if check else ("ok", "")
                 tl["hg"] = verdict
                 if verdict != "ok":
@@ -1264,7 +1351,7 @@ class Director:
                                        max_lines=(1 if named else config.CHILD_MAX_LINES) if utt and config.CHILD_LEADS else None))
             if named:
                 tl["flags"]["named"] = named
-            kwargs = dict(wav=wav if self.llm.hears_audio else None, image=image)
+            kwargs = dict(wav=wav if hears else None, image=image)
             stream = getattr(self.llm, "stream", None)
             words = ((camera.LOOK_WORD,) if looks else ()) + ((camera.STOP_WORD,) if config.CHILD_LEADS else ())
             peel = camera.LookPeeler(words) if words and utt and not image and not story_on else None   # round 0 may be the one-word LOOK / STOP
@@ -1278,6 +1365,10 @@ class Director:
                 tl["flags"]["story"] = "start"
                 line_ready(toy, canned.STORY_START.get(toy, "A story! I'm listening."))
                 parser.count = 1
+            if stt and said and not (stop_now or story_now) and not tl.get("story"):
+                # the words are known before the model is asked: a joke from the list, "who am I?", a look and a toy's name are
+                # decided now, the way a HEARD line from the model decides them
+                parser.feed(f"HEARD: {said}\n")
             with trace.span("llm_ms"):
                 if tl.get("story") and not said and len(utt.pcm) < 3.0 * config.SAMPLE_RATE:
                     # "The end." — the fast recogniser has it about now (its pause is 0.45 s, the turn's 0.5 s): no need for Gemma
@@ -1287,7 +1378,7 @@ class Director:
                             said, tl["flags"]["end_fast"] = "The end.", True
                             break
                         time.sleep(0.025)
-                for round_ in ((0, 1) if not (stop_now or story_now) else ()):
+                for round_ in ((0, 1) if not (stop_now or story_now or (stt and tl.get("ack") and parser.closed)) else ()):
                     if tl.get("story") and said:      # a transcript is already here: nothing to ask the model while the child reads
                         chunks = iter([f"HEARD: {said}\n"])
                     else:
@@ -1383,6 +1474,8 @@ class Director:
                     parser = ReplyLines([look_toy], line_ready, heard, guard, referee if game else None, max_lines=1 if game else 2)
                 parser.finish()
             trace.mark("model_done_ms")
+            if utt and self._gen == gen:      # the reply is written and the toys are still saying it: the time to ready the next conversation
+                getattr(self.llm, "maybe_warm", lambda: None)()
             if referee:
                 self._ispy_secret, self._ispy_guessed, self._ispy_clue = referee.secret, referee.guessed, referee.clue
             tl["flags"].update(ispy=bool(ispy), look=bool(image) and not ispy, fact_fixed=guard.fixed if guard else 0,

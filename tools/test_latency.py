@@ -606,7 +606,7 @@ class InputTests(unittest.TestCase):
             self.assertEqual(get.call_count, 1)
 
     def test_endpoint_profiles_and_host_frame_timestamps(self):
-        for profile, end_ms in (("responsive",500), ("patient",700)):
+        for profile, end_ms in (("responsive",400), ("patient",700)):
             config.apply_latency_profile(profile)
             out = queue.Queue()
             segmenter = Segmenter("dyno", out)

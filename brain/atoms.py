@@ -44,6 +44,8 @@ def encode_for_atom(pcm16k: bytes) -> tuple[bytes, str]:
 
 
 TAIL_FRAMES = int(config.MIC_TAIL_S * 50) + 10   # 20 ms frames: the whole post-playback mic tail and a little more
+MIC_RESTART_GAP_S = 0.15     # no mic packet for this long: the stream stopped and is starting again
+MIC_RESTART_FRAMES = 2        # ...and its first 40 ms hold the restart click
 
 
 @dataclass
@@ -277,6 +279,14 @@ class AtomHub:
                 cap = None
                 if len(data) >= 651 and a.clock_off is not None:
                     cap = int.from_bytes(data[643:651], "little", signed=True) / 1e6 - a.off(time.monotonic())   # brain time
+                if 0 < getattr(a, "last_mic", 0.0) < now - MIC_RESTART_GAP_S:   # (last_seen also counts the toy's other packets)
+                    a.restart = MIC_RESTART_FRAMES
+                a.last_mic = now
+                if getattr(a, "restart", 0) > 0:
+                    # A mic that starts again (after its toy played a clip) opens with a click: a step to about -9400 that dies away
+                    # in 30 ms, twenty times a voice (measured Nov 28). Those frames are passed on as quiet.
+                    a.restart -= 1
+                    pcm = np.zeros(len(pcm), dtype="<i2")
                 a.last_seen, a.pkts = now, a.pkts + 1
                 seq = data[1] | data[2] << 8
                 if a.last_seq >= 0:
@@ -454,9 +464,16 @@ class AtomHub:
                 time.sleep(2)
         return False
 
+    def note_said(self, toy: str, text: str):
+        """A toy is about to say this (RAM only): words a mic picks up while it plays are the toy's own (Director._own_voice)."""
+        if not hasattr(self, "said_log"):
+            self.said_log = collections.deque(maxlen=40)
+        self.said_log.append((time.time(), toy, text))
+
     def play_line(self, toy: str, text: str, voices, **kw) -> float:
         """Fixed lines (fillers, canned scene): play from the Atom's own flash when stored there,
         otherwise synthesize and stream as usual."""
+        self.note_said(toy, text)
         a = self.atoms.get(toy)
         name = voices.clip_id(toy, text)
         if a and name in a.clips:

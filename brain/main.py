@@ -23,6 +23,7 @@ from . import config
 from .atoms import AtomHub, encode_for_atom
 from .director import Director, system_prompt
 from .llm import make_backend
+from . import hear
 from .storyears import StoryEars
 from .perception import Perceiver, Recognizer
 from .spectrum import Monitor
@@ -372,7 +373,7 @@ def main():
     llm = make_backend(args.backend, system_prompt(), gpu=not args.cpu)
 
     if hasattr(llm, "warm"):   # prefill the persona prompt now so the first child's turn isn't ~10 s slower
-        threading.Thread(target=llm.warm, daemon=True, name="llm-warm").start()
+        threading.Thread(target=lambda: (llm.warm(), getattr(llm, "_spare_up", lambda: None)()), daemon=True, name="llm-warm").start()
     segs = {}
     director = None
     ears = None
@@ -390,11 +391,13 @@ def main():
     director = Director(hub, voices, eyes, llm, segs)
     ears = StoryEars(director.story_words, director._story_on)   # story mode: sounds within a second of their word
     director.ears = ears                                         # ...and the opening line, read before the model is asked
+    director.stt = hear.Ears()                                   # the child's words, written down before the model is asked (brain/hear.py)
     director.voiceid = voiceid.VoiceID()   # who is talking, by voice print (brain/voiceid.py); off if the model is missing
     hub.on_imu = director.on_imu
     hub.on_barge = director.barge_in
     for t in config.TOY_ORDER:
         segs[t] = Segmenter(t, director.utter_q)
+        segs[t].on_pause = director.ears_pause     # the ears start on the words during the closing pause
     eyes.on_seen = director.on_seen
     eyes.hold = lambda: director.busy or director.paused
     voices.busy = lambda: director.busy

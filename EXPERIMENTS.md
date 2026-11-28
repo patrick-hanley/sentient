@@ -17,6 +17,7 @@ This file covers the first week (latency and sound on the Pi 5). Later experimen
 | Nov 15-26 | Review loop: logs graded by a stronger model, faults fixed in code | Child leads, stop, heard guard, warm guard, joke list | `docs/review-loop.md`, `docs/reply-rubric.md` |
 | Nov 19-28 | Fine-tuning Gemma: 9 LoRA rounds | Round 9 best by rule scores (beats round 8 on every set, same checker); stock model still the default | `gemma-kids-social-model-plan.md` (3b-3k), `tools/finetune/README.md` |
 | Nov 21-24 | Story mode: sounds behind a child reading | 46 of 49 sounds, 0.7 s behind | `docs/story-mode.md` |
+| Nov 28 | Hearing and reply lag: 7 recognisers on 71 recorded lines, mic combining, endpoint wait, spare conversation | Parakeet writes the words down (1-3% wrong; Gemma's own hearing 21-28%); first word 1.9 s after the child stops, was 4.2 s | `docs/hearing.md`, `tools/hearing/` |
 
 ## Where the ~6.8 s goes (human stops talking -> reply audible on the Atom)
 

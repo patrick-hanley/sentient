@@ -90,18 +90,90 @@ class LiteRTBackend:
         log.info("LiteRT-LM engine ready in %.1fs", time.time() - t)
         self.new_conversation()
 
-    def new_conversation(self):
-        if self.conv is not None and hasattr(self.conv, "__exit__"):
+    spare = None      # a second conversation, system prompt already read (see _spare_up)
+    _cut_t = 0.0      # when a turn was last cancelled
+
+    @staticmethod
+    def _close(conv):
+        if conv is not None and hasattr(conv, "__exit__"):
             try:
-                self.conv.__exit__(None, None, None)
+                conv.__exit__(None, None, None)
             except Exception:  # noqa: BLE001
                 pass
+
+    def _fresh(self):
         # Gemma 4 thinks by default: ~8 s of hidden reasoning per turn. Off for snappy toys.
-        self.conv = _enter(self.engine.create_conversation(
+        return _enter(self.engine.create_conversation(
             messages=[self.lm.Message.system(self.system + ("\n\n" + self.notes if self.notes else ""))],
             thinking_config=self.lm.ThinkingConfig(enable_thinking=False),
             max_output_tokens=120))
+
+    def new_conversation(self):
+        self._close(self.conv)
+        self.conv = self._fresh()
         self.turns = 0
+
+    def _read(self, conv):
+        """One tiny exchange: a fresh conversation reads the system prompt (about 4 s on the Jetson), and whichever
+        conversation answered last is the one the engine has at hand (0.24 s to the first word; 0.8 s for another one)."""
+        send = getattr(conv, "send_message_async", None)
+        for _ in (send(self.WARM) if send else (conv.send_message(self.WARM),)):
+            pass
+
+    def _take_spare(self) -> bool:
+        """Swap in the conversation that has already read the system prompt (the caller holds the lock)."""
+        if self.spare is None:
+            return False
+        self._close(self.conv)
+        self.conv, self.spare, self.turns = self.spare, None, 0
+        return True
+
+    def _drop_spare(self):
+        self._close(self.spare)
+        self.spare = None
+
+    def _spare_up(self):
+        """Keep a second conversation ready, its system prompt read. A cancelled conversation answers nothing after, and a fresh
+        one costs 3-4 s on its first message: every time a child paused mid-sentence and went on, the answer came that much
+        later (live Nov 28). Afterwards the conversation in use is read once more, so it is the one the engine has at hand."""
+        with self._lock:
+            if self.spare is not None or self._warming:
+                return
+            self._warming = True
+            s, t = None, time.time()
+            try:
+                s = self._fresh()
+                self._read(s)
+                self.spare, s = s, None
+                self._read(self.conv)
+                log.info("spare conversation ready in %.1fs", time.time() - t)
+            except Exception as exc:  # noqa: BLE001 - no spare just means the old, slower path
+                log.warning("spare conversation failed (%s)", exc)
+                self._close(s)
+            finally:
+                self._warming = False
+
+    def _swap_or_warm(self):
+        """After RESET_AFTER_TURNS turns: the spare takes over (or a fresh conversation is read), then a new spare is made."""
+        with self._lock:
+            if self.turns < config.RESET_AFTER_TURNS:
+                return
+            took = self._take_spare()
+            if not took:
+                self.warm()
+            log.info("conversation reset after %d turns: %s", config.RESET_AFTER_TURNS, "the spare takes over" if took else "a fresh one was read")
+        self._spare_up()
+
+    def _at_hand(self):
+        """After a cancel: make the conversation now in use the one the engine has at hand, while the child is still talking."""
+        with self._lock:
+            t = time.time()
+            try:
+                self._read(self.conv)
+                log.info("conversation at hand in %.1fs", time.time() - t)
+            except Exception as exc:  # noqa: BLE001
+                log.warning("conversation warm-up failed (%s)", exc)
+                self.new_conversation()
 
     def reset_conversation(self):
         """Forget the conversation (the toys' memory of parent notes included) and start a fresh one."""
@@ -113,9 +185,12 @@ class LiteRTBackend:
         them each turn cost about 1.5 s a reply and they were copied into the HEARD line, live Nov 27)."""
         with self._lock:
             self.notes = notes or ""
+            self._drop_spare()                # it read the old notes
             self.new_conversation()
 
-    WARM = "[SCENE] Nothing is happening.\n[EVENT] The toys wait quietly. Reply with exactly one line: HEARD: -"
+    # one word back: the old warm-up line ("...Reply with exactly one line: HEARD: -") got the HEARD line and then two seconds of
+    # toy chatter nobody heard, every time (measured Nov 28: 3.6 s for a fresh conversation, 2.3 s with this one)
+    WARM = "[EVENT] Nothing is happening. Reply with the one word OK and nothing else."
 
     def warm(self):
         """Start a fresh conversation and prefill the system prompt now, while nobody is waiting. A cold first turn
@@ -124,9 +199,7 @@ class LiteRTBackend:
             self._warming = True
             try:
                 self.new_conversation()
-                send = getattr(self.conv, "send_message_async", None)
-                for _ in (send(self.WARM) if send else (self.conv.send_message(self.WARM),)):
-                    pass
+                self._read(self.conv)
                 self.turns = 0
             except Exception as exc:  # noqa: BLE001 — a failed warm-up just means the next turn is cold
                 log.warning("conversation warm-up failed (%s)", exc)
@@ -135,9 +208,14 @@ class LiteRTBackend:
                 self._warming = False
 
     def maybe_warm(self):
-        """Called after each turn: when the next one would reset the conversation, do it in the background instead."""
-        if self.turns >= config.RESET_AFTER_TURNS and not self._warming:
-            threading.Thread(target=self.warm, daemon=True, name="llm-warm").start()
+        """Called when a reply has been written (the toys are still saying it) and after each turn: when the next turn would
+        reset the conversation, do it in the background instead; and keep the spare conversation ready."""
+        if self._warming or time.time() - self._cut_t < config.SPARE_AFTER_CUT_S:
+            return        # a turn was just cancelled: the child is still talking and the answer comes first
+        if self.turns >= config.RESET_AFTER_TURNS:
+            threading.Thread(target=self._swap_or_warm, daemon=True, name="llm-warm").start()
+        elif self.spare is None:
+            threading.Thread(target=self._spare_up, daemon=True, name="llm-spare").start()
 
     def stream(self, text: str, wav: str | None = None, image: str | None = None):
         with self._lock:
@@ -195,7 +273,14 @@ class LiteRTBackend:
         close = getattr(chunks, "close", None)
         if close:
             close()
-        self.new_conversation()               # a cancelled conversation answers nothing after (measured on the Jetson)
+        # a cancelled conversation answers nothing after (measured on the Jetson), and a fresh one reads the whole system prompt
+        # on its first message: 2-3 s on the turn after every "the child went on" (live Nov 28). The spare has read it already.
+        took = self._take_spare()
+        if not took:
+            self.new_conversation()
+        self._cut_t = time.time()
+        log.info("turn cancelled: %s", "the spare conversation takes over" if took else "a fresh conversation (no spare was ready)")
+        threading.Thread(target=self._at_hand, daemon=True, name="llm-warm").start()   # ...while the child is still talking
 
     def ask(self, text: str, wav: str | None = None, image: str | None = None) -> str:
         return "".join(self.stream(text, wav=wav, image=image))

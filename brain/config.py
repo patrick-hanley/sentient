@@ -135,7 +135,7 @@ ENERGY_FLOOR = 100.0         # min RMS for speech; the adaptive NOISE_MULT term 
 NOISE_MULT = 4.0             # speech must be 4x the measured room noise (quiet ~100, venue ~600)
 START_FRAMES = 6             # voiced frames out of last 10 to open an utterance
 VAD_PREROLL_FRAMES = 50      # audio kept before the onset (1 s): a soft first word ("Dyno,") must not be cut
-END_SILENCE_MS = 500
+END_SILENCE_MS = 400
 MIN_SPEECH_MS = 500
 SYNC_WINDOW_S = 180.0        # clock offset of each toy: estimated from the pings of the last 3 minutes (follows crystal drift)
 MIN_SPEECH_BARGE_MS = 200    # right after the child talks over a toy: a bare "Stop!" (under half a second) must still be heard
@@ -208,7 +208,10 @@ def apply_latency_profile(name: str) -> None:
         raise ValueError("Latency profile must be responsive or patient")
     LATENCY_PROFILE = name
     END_SILENCE_MS, ARBITRATE_S, PLAY_FILLERS = (
-        (500, .12, True) if name == "responsive" else (700, .35, True))   # fillers mask Gemma's ~3-5 s on the Pi
+        (400, .12, True) if name == "responsive" else (700, .35, True))   # fillers mask Gemma's ~3-5 s on the Pi
+    # 400, was 500 until Nov 28: of 71 spoken test lines 7 have an inner pause of 400 ms or more and 6 one of 500 ms, so the
+    # shorter wait splits almost no extra sentence (a split one is put together again: director._continued); 350 ms splits 11
+    END_SILENCE_MS = int(os.environ.get("SENTIENT_END_SILENCE_MS", END_SILENCE_MS))
 
 # ---- CPU budgeting (Linux only; experiment on the Pi 5, e.g. SENTIENT_LLM_CORES=0,1,2 SENTIENT_TTS_CORES=3) ----
 def _cores(name):
@@ -283,6 +286,13 @@ STORY_IDLE_S = 60.0          # no reading for this long: back to normal talk
 STORY_REPEAT_S = 10.0        # the same sound is not played again within this time
 STORY_EARS = os.environ.get("SENTIENT_STORY_EARS", "1") == "1"   # the fast streaming recogniser (brain/storyears.py); off = Gemma only
 STORY_EARS_MODEL = OFFLINE / "asr/sherpa-onnx-streaming-zipformer-en-20M-2023-02-17"
+# The toys' ears (brain/hear.py): a local recogniser writes down the child's words and the language model gets them as text.
+# 1-3% of words wrong on any mic against 21-29% for Gemma's own hearing, and the first line 1 s sooner (docs/hearing.md).
+EARS = os.environ.get("SENTIENT_EARS", "1") == "1"     # 0 = the language model hears the audio itself, as before Nov 28
+EARS_MODEL = OFFLINE / "asr/sherpa-onnx-nemo-parakeet-tdt-0.6b-v2-int8"
+EARS_THREADS = int(os.environ.get("SENTIENT_EARS_THREADS", "4"))
+EARS_EARLY_MS = int(os.environ.get("SENTIENT_EARS_EARLY_MS", "200"))   # the ears start this long into a pause, on the loudest mic: when the
+                             # pause turns out to be the end (END_SILENCE_MS) the words are already written down (0.3 s saved). 0 = off
 STORY_EARS_PAUSE_S = 2.0     # this much silence starts the fast recogniser afresh (a shorter pause only hands its words over: STORY_EARS_QUIET_S)
 STORY_EARS_QUIET_S = 0.45    # the mic quiet for this long after words: a pause. The fast recogniser is flushed and the sounds for those words start (0.3 also fired at commas)
 STORY_EARS_ALWAYS = os.environ.get("SENTIENT_STORY_EARS_ALWAYS", "1") == "1"   # the fast recogniser also listens outside story mode, for the opening line
@@ -339,6 +349,7 @@ QUIET_AFTER_S = (180, 600)   # no child contact (speech, tap, motion, someone se
 VISION_MODE = os.environ.get("SENTIENT_VISION", "sage")   # sage | always | never
 VISION_MODEL = os.environ.get("SENTIENT_VISION_MODEL", "gemma")   # gemma (own vision, no extra model) | llamacpp | florence | none; see brain/vision_model.py
 RESET_AFTER_TURNS = 8
+SPARE_AFTER_CUT_S = 8.0      # after a cancelled turn the spare conversation is not rebuilt for this long: the child's answer comes first
 MAX_LINES = 4                # e.g. dyno, sage, dyno, penny: toys may speak more than once
 
 # ---- conversation metrics + coaching (brain/metrics.py, brain/coaching.py, docs/metrics.md) ----

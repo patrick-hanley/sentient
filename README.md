@@ -29,10 +29,11 @@ flowchart LR
   subgraph brain["Brain in the house: Jetson Orin Nano Super"]
     direction LR
     vad["Who spoke, to which toy<br/>echo cancellation, barge-in"]
-    gemma["Gemma 4 E2B on the GPU<br/>hears the audio directly"]
-    guards["Checks in code<br/>stop, facts, heard words, warmth"]
+    ears["Ears: Parakeet on the CPU<br/>writes the child's words down"]
+    gemma["Gemma 4 E2B on the GPU<br/>answers from the words"]
+    guards["Checks in code<br/>stop, facts, own voice, warmth"]
     voice["Voices and recorded sounds<br/>one voice per toy"]
-    vad --> gemma --> guards --> voice
+    vad --> ears --> gemma --> guards --> voice
   end
   spk(["Toy speakers"])
   mic --> vad
@@ -95,8 +96,11 @@ microphones, idle chatter and the cameras.
   [vision](docs/vision.md)
 - **Who is talking.** Faces and voices of people a parent enrolled, stored as numbers only inside the encrypted Parent Board.
   [Parent Board](docs/parent-board.md)
-- **Checks in code, not in the prompt.** Wrong facts, replies to words nobody said and cold "I am a toy, so I cannot..." openers
-  are caught before they are spoken (`brain/factcheck.py`, the heard guard in `brain/director.py`, `brain/warm.py`).
+- **Ears before the model.** A local recogniser writes the child's words down and Gemma answers from the text: 35 of 38 spoken
+  lines heard word for word (23 when Gemma heard the audio itself) and the first word 1.9 s after the child stops (4.2 s).
+  [Hearing and reply lag](docs/hearing.md)
+- **Checks in code, not in the prompt.** Wrong facts, a toy's own words picked up by another toy's mic and cold "I am a toy, so
+  I cannot..." openers are caught before they are spoken (`brain/factcheck.py`, `_own_voice` in `brain/director.py`, `brain/warm.py`).
 - **Motion sounds and quiet mode.** Toys snore, yell when tossed, and go quiet after a few minutes alone. [IMU sounds](docs/imu-sounds.md)
 - **A fine-tuned Gemma, in trial.** Nine LoRA rounds on synthetic scenes; round 9 is the best by the rule scores and is not the
   default model yet. [fine-tune](tools/finetune/README.md) · [plan and results](gemma-kids-social-model-plan.md)

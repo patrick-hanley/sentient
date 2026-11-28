@@ -35,6 +35,7 @@ class Segmenter:
         self.noise = 150.0
         self.level = 0.0
         self.short_until = 0.0    # monotonic: until then (the child just cut a toy off) a very short utterance counts
+        self.on_pause = None      # called once when the speaker pauses (config.EARS_EARLY_MS): the ears start on the words so far
         self.reset()
 
     def reset(self):
@@ -76,6 +77,12 @@ class Segmenter:
             self.silence = 0
         else:
             self.silence += 1
+            if (self.on_pause and self.silence * FRAME_MS == config.EARS_EARLY_MS
+                    and self.voiced * FRAME_MS >= config.MIN_SPEECH_MS):
+                try:
+                    self.on_pause(self)
+                except Exception:  # noqa: BLE001 - a head start only: never in the way of the utterance itself
+                    pass
         if (self.silence * FRAME_MS >= config.END_SILENCE_MS
                 or len(self.buf) * FRAME_MS >= config.MAX_UTTER_MS):
             short = self.start_mono <= self.short_until      # began while / just after the child talked over a toy
@@ -112,6 +119,8 @@ def arbitrate(first: Utterance, q: "queue.Queue[Utterance]", expected_toys=None)
 
 
 def normalize(pcm: np.ndarray, peak: float = 0.7) -> np.ndarray:
+    """A steady level for the model. The 99.9th percentile sets it, not the loudest sample: one restart click of a mic (twenty
+    times a voice) in the clip left the child's words three to nine times too quiet (live Nov 28)."""
     x = pcm.astype(np.float32)
-    m = float(np.max(np.abs(x))) or 1.0
+    m = (float(np.percentile(np.abs(x), 99.9)) if len(x) else 0.0) or 1.0
     return np.clip(x * (peak * 32767 / m), -32768, 32767).astype("<i2")

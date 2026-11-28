@@ -7,7 +7,7 @@ headless over the USB-C serial console (`screen /dev/cu.usbmodem… 115200`) bec
 |---|---|
 | Host | `sentient@sentient-jetson.local` (key auth, passwordless sudo), 192.168.2.6 on the Mac's shared ethernet |
 | Power | `jetson-perf.service`: `nvpmodel -m 2` (MAXN_SUPER) + `jetson_clocks` at boot |
-| Storage | NVMe ext4 at `/data` (fstab, `nofail`): repo `/data/sentient`, model `/data/models/model.litertlm`, llama.cpp CUDA build `/data/build`, Kitten venv `/data/bench-k312` |
+| Storage | NVMe ext4 at `/data` (fstab, `nofail`): repo `/data/sentient`, model `/data/models/model.litertlm`, the ears' recogniser `/data/sentient/offline/asr/sherpa-onnx-nemo-parakeet-tdt-0.6b-v2-int8` ([hearing](hearing.md)), llama.cpp CUDA build `/data/build`, Kitten venv `/data/bench-k312` |
 | Services | `sentient-brain` (`--backend litert`, GPU, `SENTIENT_VISION=never`; dashboard `:8080`, Parent Board `:8090`), `sentient-kitten` (port 8099), `jetson-perf` |
 | Fine-tune work | `/data/ft`: original weights `gemma-4-E2B-it`, its own venv, tuned models `toys-round<N>-Q4_0.gguf` (3.4 GB each), scores in `eval/` |
 | Toys' network | NetworkManager hotspot `sentient-hotspot` on `wlP1p1s0` (SSID `sentient-brain`, 2.4 GHz ch 6, 10.42.0.1); the password is the private one in `firmware/toy-client/secrets.h`, not the public default |
