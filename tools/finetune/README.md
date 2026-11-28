@@ -103,6 +103,9 @@ Redraw it with `python tools/finetune/plot_rounds.py`. Training loss for rounds 
   cameras-off prompt the toys run with): `python train_lora.py --data train8.jsonl --val train8-val.jsonl --init adapter-round7
   --out adapter --epochs 2 --accum 4 --lr 2e-4 --save-last --focus a8-,b8-,c8-`. Round 7's 193 updates were too few; this is
   381 at twice the rate. Result: better than round 7 on every set (plan, 3j); the epoch-1 checkpoint is the model.
+- Round 9 is round 8 again on the scenes after the "a grown-up" rewrite (`python tools/finetune/make_train8.py 9`): the same
+  command with `train9.jsonl` / `train9-val.jsonl` and `--progress`. 1 h 47 min on a T4. Result: better than round 8 on every
+  set with the same checker (plan, 3k; chart `plot_rounds.py`); the epoch-1 checkpoint is the model again.
 - `data/live-z.jsonl` (ids in `live-heldout.jsonl`) is a test set only: 48 scenes built around lines the models got wrong when
   spoken to. Score with `eval_rules.py data/live-heldout.jsonl data/live-z.jsonl --gguf <model> --out <file>`; then
   `hard_turns.py replies <file>.replies.jsonl` lists the turns that fail in every sample and `hard_turns.py phrases <scenes>`

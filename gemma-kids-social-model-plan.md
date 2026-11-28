@@ -433,6 +433,38 @@ Fixes after that test (Nov 27), all in code or data, none in the prompt:
 - One toy never speaks another's words: "PENNY: Penny: C-A-T! Dyno: I like that word! Sage: ..." (stock model, one session of
   seven turns, not seen again) is split by name and held to the line limit.
 
+## 3k. Round 9: round 8 again on the corrected scenes (Nov 27-28)
+
+Round 9 is round 8's recipe on the scenes after the "a grown-up" rewrite (`make_train8.py 9`: the same 761 scenes, 643 lines
+corrected): from the round-7 adapter, 2 epochs, `--accum 4 --lr 2e-4`, 381 updates, about 3.9 s a scene on a Colab T4
+(1 h 47 min). Held-out loss 0.906 before, 0.916 at epoch 0.5, **0.889 at epoch 1**, 0.949 at 1.5, 0.940 at the end: epoch 1
+is the model again, as in rounds 5 to 8. The run posted its progress with `--progress` (ntfy.sh) and the epoch-1 adapter was
+downloaded from the Files panel while it trained (a cell with `!nohup ... &` still holds the kernel, so cells queue behind it).
+Merged on the Jetson: `/data/ft/toys-round9-Q4_0.gguf` (`/data/ft/r9_run.sh`).
+
+The checker changed on Nov 27 (a hurt with no named person needs "a grown-up"), so the old round 8 figures in 3j are not
+comparable. Round 8 was scored again with the new checker on every set (`/data/ft/r8rescore.sh`, `eval/c-round8n-*`). Rule
+scores, 3 replies per turn, both models with the same checker:
+
+<p align="center"><img src="docs/img/finetune-round9.png" alt="Dot plot: round 9 scores higher than round 8 on all seven test sets under the Nov 27 checker, from 86.9% on the live-failure scenes to 94.5% on the cameras set" width="820"></p>
+
+| Set | Round 8 | Round 9 | "Feeling: no grown-up" (r8 / r9) |
+|---|---|---|---|
+| Live-failure scenes (48) | 79.8% | **86.9%** | 105 / 53 |
+| Round 8 held-out (15) | 81.8% | **91.4%** | 29 / 12 |
+| Round 7 held-out (24) | 81.5% | **90.1%** | 47 / 14 |
+| Attachment (30) | 82.1% | **92.1%** | 62 / 11 |
+| Warm first (24) | 82.5% | **92.4%** | 54 / 15 |
+| Earlier scenes (40) | 90.4% | **94.4%** | 26 / 6 |
+| Cameras and I spy (24) | 87.3% | **94.5%** | 25 / 3 |
+
+Most of the gain is the grown-up rule the corrected scenes teach: those failures fall to about a quarter. Hearing: all ten
+clips understood (95% exact words: "Dino" for Dyno, "7 plus 5" for seven plus five), first token 0.22 s, full reply 1.02 s.
+Not better: LOOK on a look request is still missed 9 times on the cameras set (round 8: 9), and on the live-failure scenes
+"puts the toy above people" went from 1 to 7. That is the first thing to listen for when round 9 is spoken to.
+
+Next: speak the same lines to round 9 from the Mac (runtime drop-in as in 3j, removed after), Mac mic as the judge.
+
 ## 4. Data plan
 
 ### 4.1 Sources

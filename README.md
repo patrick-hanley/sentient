@@ -98,10 +98,10 @@ microphones, idle chatter and the cameras.
 - **Checks in code, not in the prompt.** Wrong facts, replies to words nobody said and cold "I am a toy, so I cannot..." openers
   are caught before they are spoken (`brain/factcheck.py`, the heard guard in `brain/director.py`, `brain/warm.py`).
 - **Motion sounds and quiet mode.** Toys snore, yell when tossed, and go quiet after a few minutes alone. [IMU sounds](docs/imu-sounds.md)
-- **A fine-tuned Gemma, in trial.** Eight LoRA rounds on synthetic scenes; round 8 is the best by the rule scores and is not the
+- **A fine-tuned Gemma, in trial.** Nine LoRA rounds on synthetic scenes; round 9 is the best by the rule scores and is not the
   default model yet. [fine-tune](tools/finetune/README.md) · [plan and results](gemma-kids-social-model-plan.md)
 
-<p align="center"><img src="docs/img/finetune-round8.png" alt="Dot plot: round 8 scores higher than round 7 on all seven test sets, from 88.3% on the live-failure scenes to 94.9% on the warm-first scenes" width="820"></p>
+<p align="center"><img src="docs/img/finetune-round9.png" alt="Dot plot: round 9 scores higher than round 8 on all seven test sets under the Nov 27 checker, from 86.9% on the live-failure scenes to 94.5% on the cameras set" width="820"></p>
 
 ## Docs
 | Topic | Where |

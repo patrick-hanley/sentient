@@ -15,7 +15,7 @@ This file covers the first week (latency and sound on the Pi 5). Later experimen
 | Nov 12-14 | Toy-to-toy chat: prompt wordings and settings, graded | 7 wordings reverted; one topic per chat and persona line jobs kept (13.21 -> 16.59 of 20) | `docs/gemma-conversation-settings.md`, `docs/grades/ledger.md` |
 | Nov 15 | Voice ID models | TitaNet-small 32 of 32; CAM++ 23 of 32 | header of `brain/voiceid.py` |
 | Nov 15-26 | Review loop: logs graded by a stronger model, faults fixed in code | Child leads, stop, heard guard, warm guard, joke list | `docs/review-loop.md`, `docs/reply-rubric.md` |
-| Nov 19-27 | Fine-tuning Gemma: 8 LoRA rounds | Round 8 best by rule scores; stock model still the default | `gemma-kids-social-model-plan.md` (3b-3j), `tools/finetune/README.md` |
+| Nov 19-28 | Fine-tuning Gemma: 9 LoRA rounds | Round 9 best by rule scores (beats round 8 on every set, same checker); stock model still the default | `gemma-kids-social-model-plan.md` (3b-3k), `tools/finetune/README.md` |
 | Nov 21-24 | Story mode: sounds behind a child reading | 46 of 49 sounds, 0.7 s behind | `docs/story-mode.md` |
 
 ## Where the ~6.8 s goes (human stops talking -> reply audible on the Atom)
