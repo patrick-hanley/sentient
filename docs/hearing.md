@@ -56,6 +56,10 @@ Same 38 spoken lines, same day, same model (stock Gemma 4 E2B, LiteRT, Jetson), 
 The three lines not heard word for word: "joke" came out as "junk", one story sentence was split at its comma, and "Bye!" after
 a pause is too short to count as speech (it was before, too). Five system sounds and chimes got no reply.
 
+The fine-tuned round 9 model (llama.cpp) through the same ears, same lines: 38 answered, 36 heard word for word (34 answered
+that morning, when it heard the audio itself). Its first word still comes after 2.5 s: llama.cpp takes 1.3 s from the text to
+its first word, where LiteRT takes 0.3 s. Replies: `gemma-kids-social-model-plan.md`, 3k.
+
 ## Tried and not adopted
 - **Combining the three mics** (aligned by cross-correlation, weighted by each mic's signal to noise, summed). It helped the
   weaker recognisers (Moonshine base 8.6% to 5.7%, Moonshine tiny 13.0% to 10.5%) and did nothing for Parakeet (2.3% against
@@ -69,6 +73,7 @@ a pause is too short to count as speech (it was before, too). Five system sounds
 ## Limits
 - Every number here is from the Mac's synthetic voices. A real child's speech is harder for any recogniser; the first test
   with a child should compare `SENTIENT_EARS=1` and `0`.
+- On llama.cpp (the fine-tuned models) the lag gain is not there yet: see Result.
 - Parakeet takes about 1 GB of RAM next to Gemma (the Jetson has 2 GB to spare).
 - The small streaming recogniser still runs for story mode's fast sounds. It hears little; story mode is the next thing to
   move to the new ears.
