@@ -671,6 +671,10 @@ class EarsTests(unittest.TestCase):
         self.assertEqual(model.calls, [])
         self.assertEqual(len(voices.said), 1)
 
+    def test_a_toy_name_in_angle_brackets_is_still_that_toys_line(self):
+        d, model, voices = self.turn(["<DYNO>: Dinosaurs ate plants.\n<SAGE>: Some hunted."], "What do dinosaurs eat?")
+        self.assertEqual(voices.said, [("dyno", "Dinosaurs ate plants."), ("sage", "Some hunted.")])
+
     def test_a_named_toy_answers_alone(self):
         d, model, voices = self.turn(["SAGE: Seven plus five is twelve.\nDYNO: Roar!"], "Sage, what is seven plus five?")
         self.assertEqual(voices.said, [("sage", "Seven plus five is twelve.")])

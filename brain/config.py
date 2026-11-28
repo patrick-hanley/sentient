@@ -20,6 +20,7 @@ MMPROJ_GGUF = OFFLINE / "gguf/mmproj-gemma-4-E2B-it-Q8_0.gguf"
 WHISPER_MODEL = OFFLINE / "whisper/ggml-base.en.bin"
 LLAMA_URL = os.environ.get("SENTIENT_LLAMA_URL", "http://127.0.0.1:8081").rstrip("/")
 LLAMA_AUDIO = os.environ.get("SENTIENT_LLAMA_AUDIO", "0") == "1"   # llama.cpp hears the child directly (mmproj audio encoder), no Whisper; GPU when the brain runs on one
+LLAMA_PREFILL = os.environ.get("SENTIENT_LLAMA_PREFILL", "0") == "1"   # see LlamaCppBackend.prefill_heard
 LLAMA_LORA = os.environ.get("SENTIENT_LLAMA_LORA", "")             # a GGUF LoRA adapter (tools/finetune): the fine-tune path, see gemma-kids-social-model-plan.md
 LLAMA_SERVER = os.environ.get("SENTIENT_LLAMA_SERVER", "")         # llama-server binary when it is not on PATH (Jetson: /data/build/llama.cpp/build/bin/llama-server)
 GENIEX_URL = os.environ.get("SENTIENT_GENIEX_URL", "http://127.0.0.1:18181").rstrip("/")

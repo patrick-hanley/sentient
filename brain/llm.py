@@ -10,6 +10,7 @@ from __future__ import annotations
 import base64
 import json
 import logging
+import re
 import shutil
 import subprocess
 import threading
@@ -396,8 +397,16 @@ class LlamaCppBackend:
                              capture_output=True, text=True, timeout=60).stdout
         return nonspeech.clean(" ".join(out.split()).strip())
 
-    def stream(self, text: str, wav: str | None = None, image: str | None = None):
+    # stream(heard=...) starts the reply with the HEARD line already written. Off: it brought round 9's first line 0.3 s forward
+    # (1.7 s against 2.0 s after the child stops) but its replies got worse in three spoken runs ("Penguins are real." to four
+    # questions in a row, "Not at all." to "Did you miss me?") and 2 turns in 38 had no toy line. SENTIENT_LLAMA_PREFILL=1 to try.
+    prefill_heard = config.LLAMA_PREFILL
+
+    def stream(self, text: str, wav: str | None = None, image: str | None = None, heard: str | None = None):
+        """heard: the child's words when the ears (brain/hear.py) already wrote them down. The fine-tuned models always open
+        with the HEARD line (they were trained to); writing it for them saves the 0.3 s they take to copy it out (Nov 28)."""
         content = text
+        opening = f"HEARD: {heard}\n" if heard else ""
         media = []
         if wav and self.hears_audio:
             with open(wav, "rb") as source:
@@ -408,9 +417,10 @@ class LlamaCppBackend:
             media.append({"type": "image_url", "image_url": {"url": f"data:image/jpeg;base64,{b64}"}})
         if media:
             content = media + [{"type": "text", "text": text}]
-        self.history = self.history[-2 * config.RESET_AFTER_TURNS:]
         while True:
             msgs = [{"role": "system", "content": self.system + ("\n\n" + getattr(self, "notes", "") if getattr(self, "notes", "") else "")}] + self.history + [{"role": "user", "content": content}]
+            if opening:
+                msgs.append({"role": "assistant", "content": opening})      # the server goes on from here
             body = json.dumps({"messages": msgs, "max_tokens": 120, "temperature": 0.8,
                                "stream": True, **self.request_options()}).encode()
             req = urllib.request.Request(self.base_url + "/v1/chat/completions", data=body,
@@ -437,10 +447,23 @@ class LlamaCppBackend:
                     if isinstance(delta, str) and delta:
                         parts.append(delta)
                         yield delta
-        reply = "".join(parts)
+        if opening and ":" not in "".join(parts):
+            # after the HEARD line it was given, the model now and then stops without a toy line (2 turns of 38, live Nov 28):
+            # asked again the plain way, where it writes the HEARD line itself
+            log.info("llama.cpp: no toy line after the written HEARD line (%d characters); asked again", len("".join(parts)))
+            yield "\n"
+            yield from self.stream(text, wav=wav, image=image)
+            return
+        reply = opening + re.sub(r"(?m)^<([A-Z]+)>:", r"\1:", "".join(parts))     # "<DYNO>:" is not remembered that way
         if any((":" in line and not line.upper().startswith("HEARD")) or line.strip() in ("LOOK", "STOP") for line in reply.splitlines()):
             self.history += [{"role": "user", "content": text}, {"role": "assistant", "content": reply}]
-            self.history = self.history[-2 * config.RESET_AFTER_TURNS:]
+            if len(self.history) >= 2 * config.RESET_AFTER_TURNS:
+                # Dropping the oldest turn every turn changed the start of the prompt every turn, so the server read the whole
+                # history again each time: 0.2 s to the first word became 1.0-1.3 s from the 9th turn on (measured Nov 28).
+                # Now half is dropped at once: one turn in four reads the shorter history again, the other three read nothing.
+                # (Reading it ahead in the background was tried and taken out: one turn in a spoken run then waited 21 s for
+                # its first word, cause not found.)
+                self.history = self.history[-config.RESET_AFTER_TURNS:]
         # else: a reply with no toy line is never remembered (seen live: one empty reply in the history and every later turn was empty too)
 
     def ask(self, text: str, wav: str | None = None, image: str | None = None) -> str:
@@ -449,6 +472,7 @@ class LlamaCppBackend:
 
 class GenieXBackend(LlamaCppBackend):
     """Connect to an already running server; never silently start a CPU fallback."""
+    prefill_heard = False     # not tried on that server
     name = "GenieX"
     device = "server-configured (verify NPU in GenieX)"
 

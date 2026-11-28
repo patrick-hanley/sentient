@@ -57,8 +57,10 @@ The three lines not heard word for word: "joke" came out as "junk", one story se
 a pause is too short to count as speech (it was before, too). Five system sounds and chimes got no reply.
 
 The fine-tuned round 9 model (llama.cpp) through the same ears, same lines: 38 answered, 36 heard word for word (34 answered
-that morning, when it heard the audio itself). Its first word still comes after 2.5 s: llama.cpp takes 1.3 s from the text to
-its first word, where LiteRT takes 0.3 s. Replies: `gemma-kids-social-model-plan.md`, 3k.
+that morning, when it heard the audio itself). Its first word came after 2.5 s at first: the llama.cpp backend dropped the
+oldest turn every turn once it held eight, so the server read the whole history again each time (1.3 s to the first word).
+Dropping half at once brings that to 0.2 s on three turns in four; the spoken test then gave 2.2 s. Replies and what is still
+open: `gemma-kids-social-model-plan.md`, 3k.
 
 ## Tried and not adopted
 - **Combining the three mics** (aligned by cross-correlation, weighted by each mic's signal to noise, summed). It helped the
@@ -73,7 +75,7 @@ its first word, where LiteRT takes 0.3 s. Replies: `gemma-kids-social-model-plan
 ## Limits
 - Every number here is from the Mac's synthetic voices. A real child's speech is harder for any recogniser; the first test
   with a child should compare `SENTIENT_EARS=1` and `0`.
-- On llama.cpp (the fine-tuned models) the lag gain is not there yet: see Result.
+- On llama.cpp (the fine-tuned models) the first word comes at 2.2 s, not 1.9 s: the model still copies out the HEARD line first.
 - Parakeet takes about 1 GB of RAM next to Gemma (the Jetson has 2 GB to spare).
 - The small streaming recogniser still runs for story mode's fast sounds. It hears little; story mode is the next thing to
   move to the new ears.

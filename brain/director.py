@@ -31,7 +31,8 @@ HALLUCINATIONS = {"", "you", "thank you", "thanks", "thanks for watching", "than
                   "blank_audio", "silence", "music", "applause", "subtitles by the amaraorg community"}
 # what the ears write for a cough, a click or a hum: not words, no reply
 NOT_WORDS = {"", "mm", "mhm", "hmm", "hm", "uh", "um", "ah", "oh", "eh", "huh", "mmm", "uh huh"}
-LINE = re.compile(r"^\s*[*#\-\s]*(HEARD|" + "|".join(NAMES.values()) + r")\s*[*]*\s*:\s*(.*)$", re.I)
+# "<DYNO>: ..." too: with no earlier turn to copy, a fine-tuned model wrote the format's own angle brackets (live Nov 28)
+LINE = re.compile(r"^\s*[*#\-\s]*<?(HEARD|" + "|".join(NAMES.values()) + r")>?\s*[*]*\s*:\s*(.*)$", re.I)
 
 
 def system_prompt() -> str:
@@ -837,7 +838,7 @@ class Director:
 
         def run():
             try:
-                e["text"] = nonspeech.clean(stt.transcribe(pcm))
+                e["text"] = self._names(nonspeech.clean(stt.transcribe(pcm)))
             except Exception:  # noqa: BLE001
                 log.exception("early ears failed")
             finally:
@@ -855,7 +856,12 @@ class Director:
             if (abs(late) < 0.03 if e["toy"] == utt.toy else -0.1 < late < 0.6):
                 if e["done"].wait(1.5) and e["text"] is not None:
                     return e["text"]
-        return nonspeech.clean(self.stt.transcribe(utt.pcm))
+        return self._names(nonspeech.clean(self.stt.transcribe(utt.pcm)))
+
+    @staticmethod
+    def _names(text: str) -> str:
+        """The toy's name as the toys spell it: the ears write "Dino"."""
+        return re.sub(r"\b[Dd]ino\b", "Dyno", text)
 
     def _ears_heard(self, utt) -> list[str]:
         """What the fast recogniser made of this utterance: its word runs, the longest first."""
@@ -1064,7 +1070,8 @@ class Director:
                     self._remember(said)
                     self.live.child_text(said)   # metrics: reduced to numbers/tags at once, the words are not kept
                     # no HEARD line asked for: writing the child's words out again cost half a second before the first toy line
-                    prompt += f'The child said: "{said}"\nReply with the toy lines only: no HEARD line.'
+                    prompt += f'The child said: "{said}"\n' + ("Reply." if getattr(self.llm, "prefill_heard", False) else
+                                                               "Reply with the toy lines only: no HEARD line.")
                 elif hears:
                     prompt += (story.LISTEN + (story.LISTEN_SOUNDS if config.STORY_MODEL_SOUNDS else "")) if story_on else \
                         "The child just spoke (audio attached). Reply."
@@ -1352,6 +1359,8 @@ class Director:
             if named:
                 tl["flags"]["named"] = named
             kwargs = dict(wav=wav if hears else None, image=image)
+            if stt and said and getattr(self.llm, "prefill_heard", False):
+                kwargs["heard"] = said      # llama.cpp: the reply starts after a HEARD line the brain wrote itself
             stream = getattr(self.llm, "stream", None)
             words = ((camera.LOOK_WORD,) if looks else ()) + ((camera.STOP_WORD,) if config.CHILD_LEADS else ())
             peel = camera.LookPeeler(words) if words and utt and not image and not story_on else None   # round 0 may be the one-word LOOK / STOP

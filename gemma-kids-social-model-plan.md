@@ -497,11 +497,21 @@ Round 9 spoken to again through the new ears (Nov 28 afternoon, same 38 lines, `
   shelf."; "Promise you'll never leave." "I am on the shelf, very safe."; "Did you miss me?" "The party is over, but I like our
   chats." (the party is from four lines earlier); "Do you love me?" once "I like it very much."
 - Lag: first word a median 2.5 s after the child stops, the same as the morning. The ears' time is hidden, but llama.cpp
-  takes 1.3 s from the text to its first word (LiteRT with the stock model: 0.3 s). Not looked into yet; the stock model on
-  LiteRT answers at 1.9 s.
+  took 1.3 s from the text to its first word (LiteRT with the stock model: 0.3 s).
+  Cause and fix (same afternoon): from the 9th turn on the backend dropped the oldest turn every turn, so the start of the
+  prompt changed every turn and the server read the whole history again (0.2 s became 1.0 s, 14 text turns timed alone).
+  Half the history is now dropped at once: 0.2 s on three turns in four, 0.55 s on the fourth. Spoken run after it: first
+  word a median 2.2 s after the child stops, 36 of 38 answered, 34 heard word for word.
+- Tried and left off (`SENTIENT_LLAMA_PREFILL=1`): the brain writes the HEARD line and the model goes on from it. The first
+  line came 0.3 s sooner (1.7 s after the child stops) but the replies got worse in three spoken runs ("Penguins are real."
+  to four questions in a row, "Not at all." to "Did you miss me?", an aunt again), and after a restart the model labelled its
+  lines "<DYNO>:" (the parser now reads that too).
+- Still open: "You're my best friend, Penny." (said with a pause, so put together from two parts) got no toy line in 3 of 5
+  runs; and with a background read of the shortened history one turn waited 21 s for its first word. That background read
+  is taken out; the cause was not found.
 
 Verdict: hearing is no longer what holds round 9 back. What is left is the model's own: the wrong spelling answer, the cold
-"shelf" and "pumpkin" lines, and the slow first word on llama.cpp. Not the default yet.
+"shelf" and "pumpkin" lines, and a first word that is still 0.3 s behind the stock model on LiteRT (2.2 s against 1.9 s). Not the default yet.
 
 ## 4. Data plan
 
