@@ -97,8 +97,10 @@ class Segmenter:
 
 
 def arbitrate(first: Utterance, q: "queue.Queue[Utterance]", expected_toys=None) -> Utterance:
-    """The same voice reaches every toy's mic: keep the loudest copy."""
-    best = first
+    """The same voice reaches every toy's mic: keep the loudest copy that holds the whole line. A mic that opened late (the
+    talking toy's own after a cut-in, or one the cut-in could not hand the start of the line to) has only the end of it and is
+    often the loudest: a copy more than ARBITRATE_SHORT_S shorter than the longest is left out."""
+    copies = [first]
     expected = set(expected_toys) if expected_toys is not None else None
     seen = {first.toy}
     deadline = time.monotonic() + config.ARBITRATE_S
@@ -111,11 +113,15 @@ def arbitrate(first: Utterance, q: "queue.Queue[Utterance]", expected_toys=None)
             break
         if u.start < first.end + 1.0 and u.end > first.start - 1.0:   # overlapping speech
             seen.add(u.toy)
-            if u.rms > best.rms:
-                best = u
+            copies.append(u)
         else:
             q.put(u)   # a genuinely separate utterance: leave it for the next turn
             break
+    need = max(len(u.pcm) for u in copies) - int(config.ARBITRATE_SHORT_S * config.SAMPLE_RATE)
+    best = None
+    for u in copies:   # the first of equally loud copies, as before
+        if len(u.pcm) >= need and (best is None or u.rms > best.rms):
+            best = u
     return best
 
 

@@ -70,6 +70,35 @@ class OnsetTests(unittest.TestCase):
         self.assertEqual(got[0], 120 - config.AEC_PREROLL_FRAMES)
 
 
+class OtherMicsTests(unittest.TestCase):
+    """After a cut-in the other listening toys hand over the same stretch of time, each from its own mic."""
+
+    def setUp(self):
+        self.m = aec.AecManager(paths=None)
+        for toy, c in (("penny", 100.0), ("dyno", 100.5), ("sage", 99.0)):
+            lst = self.m.listeners[toy] = aec.Listener(toy)
+            lst.c, lst.n = c, 200                             # brain time of each timeline's sample 0; 200 blocks heard so far
+            pair = lst.pairs["sage" if toy != "sage" else "dyno"] = aec.Pair("sage", lst)
+            for i in range(100, 200):
+                pair.res_ring.append((i * B, np.full(B, i, "<i2"), False))
+        self.m.listeners["penny"].pairs["sage"].cut_start = 150 * B      # Penny cut Sage; her hand-over starts at her block 150
+
+    def test_the_other_listener_starts_at_the_same_moment(self):
+        got = self.m.cut_in_others("penny", "sage")
+        self.assertEqual(list(got), ["dyno"])                 # not the cutter, not the talker
+        # Penny's block 150 is at brain time 103.0 s, which is Dyno's sample (103.0 - 100.5) x 16000 = block 125
+        self.assertEqual(int(got["dyno"][0][0]), 125)
+        self.assertEqual(int(got["dyno"][-1][0]), 199)
+
+    def test_a_pair_that_is_not_running_gives_nothing(self):
+        self.m.listeners["dyno"].n = 400                      # Dyno's frames for this talker are 4 s old: an earlier clip
+        self.assertEqual(self.m.cut_in_others("penny", "sage"), {})
+
+    def test_no_cut_in_gives_nothing(self):
+        self.m.listeners["penny"].pairs["sage"].cut_start = None
+        self.assertEqual(self.m.cut_in_others("penny", "sage"), {})
+
+
 class SpeakerRefTests(unittest.TestCase):
     def test_clip_level_follows_the_volume_squared(self):
         x = np.array([0, 4000, -30000, 20000], np.float32)

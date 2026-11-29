@@ -605,6 +605,22 @@ class InputTests(unittest.TestCase):
             self.assertIs(arbitrate(first, pending, expected_toys=["dyno","sage"]), second)
             self.assertEqual(get.call_count, 1)
 
+    def test_arbitration_prefers_a_copy_that_has_the_whole_line(self):
+        """After a cut-in the talking toy's own mic opens late and holds only the end of the child's line, often the loudest
+        copy ("Be quiet, Dad is calling." was answered as "Dad is calling."). A copy much shorter than the longest loses."""
+        pending = queue.Queue()
+        whole, tail = self.utterance("dyno", 1000), self.utterance("penny", 2000)
+        whole.pcm, tail.pcm = np.zeros(int(2.5 * 16000), np.int16), np.zeros(int(1.6 * 16000), np.int16)
+        pending.put(whole)
+        self.assertIs(arbitrate(tail, pending, expected_toys=["dyno", "penny"]), whole)
+
+    def test_arbitration_still_picks_the_loudest_of_copies_of_similar_length(self):
+        pending = queue.Queue()
+        quiet, loud = self.utterance("dyno", 1000), self.utterance("penny", 2000)
+        quiet.pcm, loud.pcm = np.zeros(int(2.5 * 16000), np.int16), np.zeros(int(2.3 * 16000), np.int16)
+        pending.put(loud)
+        self.assertIs(arbitrate(quiet, pending, expected_toys=["dyno", "penny"]), loud)
+
     def test_endpoint_profiles_and_host_frame_timestamps(self):
         for profile, end_ms in (("responsive",400), ("patient",700)):
             config.apply_latency_profile(profile)

@@ -393,6 +393,7 @@ class Pair:
         self.run = self.voiced = 0
         self.run_start = None
         self.res_ring: collections.deque = collections.deque(maxlen=130)  # (n, residual int16, louder than the leftover echo?) for the true start of a cut-in
+        self.cut_start: int | None = None    # sample index where the last cut-in's hand-over began
         self.louder = False                  # this block's leftover was louder than the filter leaves of the toy (a second voice, perhaps)
         self.x_ring: collections.deque = collections.deque(maxlen=30)     # reference blocks, for the mismatch check
         self.d_ring: collections.deque = collections.deque(maxlen=30)     # mic blocks, same
@@ -891,7 +892,32 @@ class AecManager:
                     if gap > config.AEC_ONSET_GAP_FRAMES:
                         break
             start = min(start, onset - config.AEC_ONSET_LEAD_FRAMES * B)
+        pair.cut_start = max(start, ring[0][0]) if ring else None      # where the child's line starts on this listener's timeline
         return [f for n, f, _ in ring if n >= start]
+
+    def cut_in_others(self, listener: str, talker: str) -> dict:
+        """`listener` has just cut `talker`. The other listening toys heard the same line, but their mics were closed to the
+        ears while the toy talked, so what they pass on would begin in the middle of it (and the brain may pick theirs: "Be
+        quiet, Dad is calling." arrived as "It, Dad is calling."). Returns, per other toy, its own leftover frames from the same
+        moment the cutting listener's hand-over starts, so every mic carries the line from its first sound."""
+        out = {}
+        with self.lock:
+            lst = self.listeners.get(listener)
+            pair = lst.pairs.get(talker) if lst is not None else None
+            if pair is None or pair.cut_start is None or lst.c is None:
+                return out
+            t = lst.c + pair.cut_start / FS                       # brain time of the hand-over's first sample
+            for toy, l2 in self.listeners.items():
+                p2 = l2.pairs.get(talker)
+                if toy in (listener, talker) or p2 is None or l2.c is None or not p2.res_ring:
+                    continue
+                if p2.res_ring[-1][0] < (l2.n - 10) * B:          # that pair is not running now: its frames are from an earlier clip
+                    continue
+                n0 = (t - l2.c) * FS
+                frames = [f for n, f, _ in p2.res_ring if n > n0 - B]
+                if frames:
+                    out[toy] = frames
+        return out
 
     def _peak_lag(self, pair: Pair, n: int = 8):
         """GCC-PHAT lag of the echo in the last n mic blocks against the placed reference, (samples, score) or None."""

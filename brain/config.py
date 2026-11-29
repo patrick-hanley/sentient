@@ -196,6 +196,7 @@ AEC_PATHS_MAX_AGE_H = 168     # a stored path older than this (toys moved, a new
 AEC_STOP_LATENCY_S = 0.04    # STOP is sent -> speaker silent (the clip's reference is cut then)
 MIC_TAIL_S = 0.4             # mics stay muted this long after any toy stops talking
 ARBITRATE_S = 0.12           # upper bound; stop sooner when all online mics have reported
+ARBITRATE_SHORT_S = 0.4      # a mic's copy this much shorter than the longest is missing part of the line: not picked, however loud
 
 # Responsive overlaps model, synthesis and playback. Patient preserves the old
 # pause tolerance for children who pause between words. Neither changes VAD onset.
