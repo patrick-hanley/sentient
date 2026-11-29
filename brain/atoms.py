@@ -101,7 +101,7 @@ class Atom:
 class AtomHub:
     monitor = None   # brain.spectrum.Monitor, set by main
     on_imu = None    # Director sets this: called (toy, event) for 'IMU <event>' from firmware 3.5+
-    play_id, on_barge, _barged, _barge_toy, _barge_frames, _barge_all = 0, None, False, None, [], False
+    play_id, on_barge, _barged, _barge_toy, _barge_frames, _barge_live = 0, None, False, None, [], frozenset()
     talking = None   # class defaults so a hub built without __init__ (test doubles) still works
     aec = None       # brain.aec.AecManager: other toys' mics hear the talker, the brain subtracts it (docs/aec.md)
     mute_until = 0.0
@@ -128,7 +128,7 @@ class AtomHub:
         self.aec = AecManager(paths=PathStore(config.AEC_PATHS_FILE) if config.AEC_PERSIST else None) if config.AEC else None
         self.on_barge = None          # main wires the director: barge_in(toy)
         self._barged = False
-        self._barge_toy, self._barge_frames, self._barge_all = None, [], False
+        self._barge_toy, self._barge_frames, self._barge_live = None, [], set()
         self._play_lock = threading.Lock()
         self.response_active = threading.Event()
         self._http = urllib.request.build_opener(urllib.request.ProxyHandler({}))
@@ -242,7 +242,7 @@ class AtomHub:
         else:
             log.info("barge-in: %s heard the child over %s (loudness %.1fx the leakage): cutting the toy", toy, self.talking, self.barge.max_ratio)
         self._barged, self._barge_toy, self._barge_frames = True, toy, [] if cancelled else frames
-        self._barge_all = cancelled
+        self._barge_live = {toy}
         if cancelled:   # the speaker's mics are still gated until its /play returns: hand the child's words on now, in order
             for f in frames:
                 self.on_audio(toy, f)
@@ -250,6 +250,7 @@ class AtomHub:
                 for other, fr in self.aec.cut_in_others(toy, self.talking).items():
                     for f in fr:
                         self.on_audio(other, f)
+                    self._barge_live.add(other)
             except Exception:  # noqa: BLE001
                 log.exception("cut-in: could not hand over the other mics' start of the line")
         self.floor.human_start()
@@ -316,7 +317,7 @@ class AtomHub:
                     a.tail.append(clean)        # the MIC_TAIL after a toy stops: kept, so a child who starts right away is not cut
                 elif self.talking:
                     a.tail.clear()
-                if not self.muted() or (self._barged and (a.toy == self._barge_toy or (self._barge_all and a.toy != self.talking))):   # after a barge the listening mics are live at once
+                if not self.muted() or (self._barged and a.toy in self._barge_live):   # after a barge the mics that were handed the line's start are live at once
                     if a.tail:
                         tail, a.tail = list(a.tail), collections.deque(maxlen=TAIL_FRAMES)
                         for f in tail:
@@ -499,7 +500,7 @@ class AtomHub:
         with self._play_lock:
             self.talking = toy
             self.play_id += 1
-            self._barged = self._barge_all = False
+            self._barged, self._barge_live = False, set()
             self.floor.agent_start(toy)
             if not open_mics:   # open_mics: a story sound (brain/story.py). The child reads on, so the other toys keep listening
                 self.mute_until = max(self.mute_until, time.time() + dur + 2.0)   # (echo-cancelled; a sound has no words to mishear)

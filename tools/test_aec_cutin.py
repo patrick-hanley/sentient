@@ -58,8 +58,22 @@ class OnsetTests(unittest.TestCase):
         self.assertEqual(got[0], 120 - config.AEC_PREROLL_FRAMES)
 
     def test_never_further_back_than_the_limit(self):
-        got = self.frames_from(set(range(0, 120)), run_start=125, n=130)
-        self.assertGreaterEqual(got[0], 125 - config.AEC_ONSET_MAX_FRAMES - config.AEC_ONSET_LEAD_FRAMES)
+        old, config.AEC_ONSET_MAX_FRAMES = config.AEC_ONSET_MAX_FRAMES, 50
+        try:
+            got = self.frames_from(set(range(0, 120)), run_start=125, n=130)      # louder all the way back
+        finally:
+            config.AEC_ONSET_MAX_FRAMES = old
+        self.assertEqual(got[0], 125 - 50 - config.AEC_ONSET_LEAD_FRAMES)
+
+    def test_never_back_into_an_earlier_clip(self):
+        """The ring still holds the end of the talker's previous clip (blocks 0-79), then nothing until this clip (from 500)."""
+        m = aec.AecManager(paths=None)
+        pair = aec.Pair("dyno", aec.Listener("penny"))
+        for i in list(range(0, 80)) + list(range(500, 530)):
+            pair.res_ring.append((i * B, np.full(B, i % 1000, "<i2"), True))
+        pair.run_start = 525 * B
+        got = [int(f[0]) for f in m._from_onset(pair)]
+        self.assertEqual(got[0], 500)
 
     def test_switched_off(self):
         old, config.AEC_ONSET_MAX_FRAMES = config.AEC_ONSET_MAX_FRAMES, 0
@@ -78,7 +92,10 @@ class OtherMicsTests(unittest.TestCase):
         for toy, c in (("penny", 100.0), ("dyno", 100.5), ("sage", 99.0)):
             lst = self.m.listeners[toy] = aec.Listener(toy)
             lst.c, lst.n = c, 200                             # brain time of each timeline's sample 0; 200 blocks heard so far
-            pair = lst.pairs["sage" if toy != "sage" else "dyno"] = aec.Pair("sage", lst)
+            if toy == "sage":
+                continue                                      # the talker: it has no pair for its own voice
+            pair = lst.pairs["sage"] = aec.Pair("sage", lst)
+            pair.qn, pair.qd = 0.1, 1.0                       # a filter the pair trusts
             for i in range(100, 200):
                 pair.res_ring.append((i * B, np.full(B, i, "<i2"), False))
         self.m.listeners["penny"].pairs["sage"].cut_start = 150 * B      # Penny cut Sage; her hand-over starts at her block 150
@@ -94,9 +111,86 @@ class OtherMicsTests(unittest.TestCase):
         self.m.listeners["dyno"].n = 400                      # Dyno's frames for this talker are 4 s old: an earlier clip
         self.assertEqual(self.m.cut_in_others("penny", "sage"), {})
 
+    def test_a_listener_whose_filter_is_not_trusted_is_left_out(self):
+        p = self.m.listeners["dyno"].pairs["sage"]
+        p.qn, p.qd = 1.0, 1.0                                 # its mic still passes Sage's own voice: it must stay closed
+        self.assertEqual(self.m.cut_in_others("penny", "sage"), {})
+
     def test_no_cut_in_gives_nothing(self):
         self.m.listeners["penny"].pairs["sage"].cut_start = None
         self.assertEqual(self.m.cut_in_others("penny", "sage"), {})
+
+
+class HubHandOverTests(unittest.TestCase):
+    """AtomHub with a stand-in canceller: Penny cuts Dyno; which mics reach the ears, and with what."""
+
+    def make_hub(self, others):
+        from brain import atoms
+        import time as _time
+        import types
+        hub = atoms.AtomHub.__new__(atoms.AtomHub)
+        hub.atoms, hub.by_ip, hub.by_addr = {}, {}, {}
+        hub.monitor = None
+        hub.mute_until, hub.force_mute, hub.talking, hub.play_id = 1e18, False, "dyno", 1      # Dyno is talking: mics gated
+        hub.barge = atoms.BargeDetector()
+        hub._barged, hub._barge_toy, hub._barge_frames = False, None, []
+        self.heard, self.cut = [], []
+        hub.on_audio = lambda toy, pcm: self.heard.append((toy, int(pcm[0])))
+        hub.on_barge = lambda toy: self.cut.append(toy)
+        hub.on_playback = None
+        hub.on_button = lambda *a: None
+        hub.sock = types.SimpleNamespace(sendto=lambda *a: None)
+        for toy, ip in (("dyno", "10.0.0.1"), ("sage", "10.0.0.2"), ("penny", "10.0.0.3")):
+            a = atoms.Atom(mac=toy, ip=ip, toy=toy, last_seen=_time.time())
+            hub.atoms[toy], hub.by_ip[ip] = a, a
+        hub.floor.human_start = lambda: None
+        start = [np.full(B, 7, "<i2"), np.full(B, 8, "<i2")]
+
+        def feed(toy, pcm, seq, now, cap=None):               # Penny's first frame is the cut-in, with the line's start
+            return aec.Out(pcm, cancelling=True, talker="dyno", barge=start if toy == "penny" and not self.cut else None)
+        hub.aec = types.SimpleNamespace(feed=feed, cut_in_others=others, stopped=lambda *a: None)
+        self.hub, self.seq = hub, 0
+        return hub
+
+    def mic(self, toy, value):
+        self.seq += 1
+        ip = self.hub.atoms[toy].ip
+        self.hub._handle(b"M" + self.seq.to_bytes(2, "little") + np.full(B, value, "<i2").tobytes(), ip, 0)
+
+    def test_the_other_listener_gets_its_own_start_and_goes_live_the_talker_stays_closed(self):
+        self.make_hub(lambda listener, talker: {"sage": [np.full(B, 21, "<i2"), np.full(B, 22, "<i2")]})
+        self.mic("sage", 1)                                    # before the cut: gated
+        self.mic("penny", 2)                                   # the cut
+        self.mic("sage", 3)
+        self.mic("dyno", 4)                                    # the talking toy's own mic
+        self.mic("penny", 5)
+        self.assertEqual(self.cut, ["penny"])
+        self.assertEqual(self.heard, [("penny", 7), ("penny", 8), ("sage", 21), ("sage", 22), ("sage", 3), ("penny", 5)])
+
+    def test_a_listener_that_was_not_handed_its_start_stays_closed(self):
+        self.make_hub(lambda listener, talker: {})
+        self.mic("penny", 2)
+        self.mic("sage", 3)
+        self.assertEqual(self.heard, [("penny", 7), ("penny", 8)])
+
+    def test_a_failing_hand_over_still_cuts_and_hears_the_cutting_mic(self):
+        def boom(listener, talker):
+            raise RuntimeError("canceller state gone")
+        self.make_hub(boom)
+        with self.assertLogs("atoms", level="ERROR"):
+            self.mic("penny", 2)
+        self.mic("penny", 5)
+        self.assertEqual(self.cut, ["penny"])
+        self.assertEqual(self.heard, [("penny", 7), ("penny", 8), ("penny", 5)])
+
+    def test_the_next_line_starts_with_every_mic_gated_again(self):
+        hub = self.make_hub(lambda listener, talker: {"sage": [np.full(B, 21, "<i2")]})
+        self.mic("penny", 2)
+        self.assertEqual(hub._barge_live, {"penny", "sage"})
+        hub._barged, hub._barge_live = False, set()            # what _send does when the next clip starts
+        self.heard.clear()
+        self.mic("sage", 3)
+        self.assertEqual([t for t, _ in self.heard if t == "sage"], [])
 
 
 class SpeakerRefTests(unittest.TestCase):

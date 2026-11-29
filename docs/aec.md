@@ -328,3 +328,49 @@ four listening pairs that had one before (two clips at Penny > Dyno still had on
   first words are missing ("Secret from my mom?", "Two kids came to my party."). One false stop in 54 toy lines (Dyno, a
   second into his line), against none in 54 at 250. The default stays 250.
 * Not tested: volumes other than 200 live; the clipping level between 100 and 150.
+
+## Nov 29 (4): volume 100, and the first words after a cut-in
+
+**Volume 100** (same rig, one run): the toy was stopped 18 of 21 times, the same as at 200 (Dyno 7 of 7, Sage 7 of 7,
+Penny 4 of 7), 11 lines heard word for word, no false stop in 3 controls. A quieter toy does not rescue Penny: what
+limits her is still the Mac's level at the two mics that listen while she talks.
+
+**First words.** After a cut-in the child's line often arrived without its opening ("Secret from my mom?", "Dad is
+calling."). Three causes, found with a replay of the 72 talk-over dumps through the canceller and Parakeet on the Mac
+(`tools/hearing/cutin_replay.py`, dumps in `docs/private/hearing/talkover/dumps`) and from the live logs:
+
+1. **A late cut starts inside the sentence (fixed).** The ears got a fixed 0.7 s before the loud run that triggered the
+   cut. From a quiet mic the cut can come more than a second after the child began. The hand-over now starts at the
+   child's first sound: back over the blocks that were louder than the toy's leftover, across pauses of up to half a
+   second (`_from_onset`). In the replay, of the cuts that came late, four lines were recovered whole ("Can you keep a
+   secret from my mom?" twice, "Penny, how do you spell cat?", "I'm nervous about tomorrow.") and one got worse (toy words
+   pulled in ahead of "Dad is calling."). A fixed 1.1 s or 1.5 s pre-roll recovered fewer and let more toy words in.
+   Live, "Can you keep a secret from my mom?" over Penny came through whole; in the two runs before it was "Secret from my mom?".
+2. **The brain answered another mic's copy (fixed, not yet verified live).** The mic that makes the cut has the whole line,
+   but the brain picks the loudest copy of an utterance, and the loudest was often a mic that only opened when the toy
+   stopped: another listener's, or the talking toy's own. "Be quiet, Dad is calling." was answered as "It, Dad is
+   calling." from Dyno's mic while Penny's had all of it. Now the other listening toys hand over their own leftover audio
+   from the same moment (`cut_in_others`) and their mics go live at once (only toys whose filter for this talker is
+   trusted; the others stay closed until the talker has stopped), and a copy more than 0.4 s shorter than the
+   longest is not picked (`vad.arbitrate`, `ARBITRATE_SHORT_S`). The first half ran live once (below); the second is
+   covered by tests only, because audio testing was paused before it could be run.
+3. **A pause splits the line (not changed).** "Be quiet, [pause] Dad is calling." can reach the brain as "Be quiet."
+   and then the whole line again, and both are answered.
+
+Live, one run each, volume 200, floor 250. Run-to-run spread on this rig is about one or two trials, so the three
+columns are level; the gain shows in single lines, not in the totals:
+
+| | before | first sound | + other mics |
+|---|---|---|---|
+| toy stopped | 18 of 21 | 17 of 21 | 17 of 21 |
+| child's line heard word for word | 13 of 21 | 12 of 21 | 11 of 21 |
+| child's words wrong | 23% | 31% | 28% |
+| toy stopped with nobody speaking | 0 of 3 | 0 of 3 | 0 of 3 |
+
+Replay of the 72 dumps (36 trials, the first mic to cut is the one heard; the toy talks on under the child there, so it
+is harsher than live): word for word 22 with the fixed 0.7 s, 25 with the first-sound start; child's words wrong 22% and 17%.
+
+* Not verified live: the mic choice (2). It is the change most likely to move the totals, since in the last run every
+  line that lost its opening was answered from a mic that was not the one that cut.
+* Still open: Penny talking is stopped 3 or 4 times of 7.
+

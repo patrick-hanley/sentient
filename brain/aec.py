@@ -392,7 +392,7 @@ class Pair:
         self.lag0: int | None = None         # where the echo sits against the placed reference when the filter was last good
         self.run = self.voiced = 0
         self.run_start = None
-        self.res_ring: collections.deque = collections.deque(maxlen=130)  # (n, residual int16, louder than the leftover echo?) for the true start of a cut-in
+        self.res_ring: collections.deque = collections.deque(maxlen=max(config.AEC_PREROLL_FRAMES, config.AEC_ONSET_MAX_FRAMES + config.AEC_ONSET_LEAD_FRAMES) + 20)  # (n, residual int16, louder than the leftover echo?) for the true start of a cut-in
         self.cut_start: int | None = None    # sample index where the last cut-in's hand-over began
         self.louder = False                  # this block's leftover was louder than the filter leaves of the toy (a second voice, perhaps)
         self.x_ring: collections.deque = collections.deque(maxlen=30)     # reference blocks, for the mismatch check
@@ -879,18 +879,17 @@ class AecManager:
         ring = list(pair.res_ring)
         start = pair.run_start - config.AEC_PREROLL_FRAMES * B
         if config.AEC_ONSET_MAX_FRAMES > 0:
-            onset, gap = pair.run_start, 0
+            onset = last = pair.run_start
             for n, _, louder in reversed(ring):
                 if n >= pair.run_start:
                     continue
-                if n < pair.run_start - config.AEC_ONSET_MAX_FRAMES * B:
+                if n < pair.run_start - config.AEC_ONSET_MAX_FRAMES * B or last - n > 3 * B:   # the limit, or a hole (an earlier clip's frames)
                     break
+                last = n
                 if louder:
-                    onset, gap = n, 0
-                else:
-                    gap += 1
-                    if gap > config.AEC_ONSET_GAP_FRAMES:
-                        break
+                    onset = n
+                elif onset - n > config.AEC_ONSET_GAP_FRAMES * B:
+                    break
             start = min(start, onset - config.AEC_ONSET_LEAD_FRAMES * B)
         pair.cut_start = max(start, ring[0][0]) if ring else None      # where the child's line starts on this listener's timeline
         return [f for n, f, _ in ring if n >= start]
@@ -899,7 +898,8 @@ class AecManager:
         """`listener` has just cut `talker`. The other listening toys heard the same line, but their mics were closed to the
         ears while the toy talked, so what they pass on would begin in the middle of it (and the brain may pick theirs: "Be
         quiet, Dad is calling." arrived as "It, Dad is calling."). Returns, per other toy, its own leftover frames from the same
-        moment the cutting listener's hand-over starts, so every mic carries the line from its first sound."""
+        moment the cutting listener's hand-over starts, so every mic carries the line from its first sound. A toy whose filter
+        for this talker is not trusted is left out: its mic stays closed until the talker has stopped, as before."""
         out = {}
         with self.lock:
             lst = self.listeners.get(listener)
@@ -912,6 +912,8 @@ class AecManager:
                 if toy in (listener, talker) or p2 is None or l2.c is None or not p2.res_ring:
                     continue
                 if p2.res_ring[-1][0] < (l2.n - 10) * B:          # that pair is not running now: its frames are from an earlier clip
+                    continue
+                if p2.q >= 0.6:                                   # its filter is not trusted: that mic still passes the toy's own voice
                     continue
                 n0 = (t - l2.c) * FS
                 frames = [f for n, f, _ in p2.res_ring if n > n0 - B]
