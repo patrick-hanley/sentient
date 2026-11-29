@@ -14,7 +14,7 @@ from dataclasses import dataclass, field
 import numpy as np
 
 from . import config
-from .aec import AecManager, PathStore, wire_to_ref
+from .aec import AecManager, PathStore, speaker_ref, wire_to_ref
 from .barge import BargeDetector
 from .floor import FloorControl
 
@@ -497,7 +497,7 @@ class AtomHub:
             if not open_mics:   # open_mics: a story sound (brain/story.py). The child reads on, so the other toys keep listening
                 self.mute_until = max(self.mute_until, time.time() + dur + 2.0)   # (echo-cancelled; a sound has no words to mishear)
             if ref is not None and self.aec is not None:   # what the speaker will play: the other toys' mics hear it
-                self.aec.begin(toy, ref, time.monotonic())
+                self.aec.begin(toy, speaker_ref(ref, self.atoms[toy].flags.get("vol") if toy in self.atoms else None), time.monotonic())
             try:
                 req = urllib.request.Request(url, data=body or b"", method="POST",
                                              headers={"Content-Type": "application/octet-stream"})

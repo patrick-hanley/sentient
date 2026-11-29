@@ -363,6 +363,19 @@ class Listener:
 SEARCH_LO, SEARCH_HI = int(-0.15 * FS), int(0.6 * FS)
 
 
+def speaker_ref(pcm, vol) -> np.ndarray:
+    """The clip as the toy's speaker plays it at this volume: peaks over full scale x (AEC_SPK_FULL_VOL / volume)^2 are cut flat."""
+    x = np.asarray(pcm, np.float32)
+    try:
+        v = int(vol)
+    except (TypeError, ValueError):
+        v = 200                                          # the firmware's default
+    if config.AEC_SPK_FULL_VOL <= 0 or v <= config.AEC_SPK_FULL_VOL:
+        return x
+    t = 32768.0 * (config.AEC_SPK_FULL_VOL / v) ** 2
+    return np.clip(x, -t, t)
+
+
 class Pair:
     def __init__(self, talker: str, lst: Listener):
         self.talker, self.l = talker, lst
@@ -683,6 +696,8 @@ class AecManager:
             frames = self._barge_check(pair, e16, dt, ns)
             if frames:
                 out.barge = frames
+        else:
+            pair.run = pair.voiced = 0                    # nobody is counting a cut-in on this block: a stale count would freeze learning
         self._track(pair, clip, ns)
         return out
 
@@ -823,6 +838,7 @@ class AecManager:
             return e, False
         if pair.dt_run == 25:                              # half a second of loud residual that was never speech to the VAD:
             pair.qn, pair.dt_hang, pair.dt_run = pair.qd, 0, 0   # stop trusting the filter and learn again instead of freezing for good
+            pair.run = pair.voiced = 0                         # ...and drop a half-counted cut-in: left over, it kept the pair frozen (and deaf to cut-ins) until a restart
             pair.stats["relearn"] = pair.stats.get("relearn", 0) + 1
         if not pair.dt_hang and echo_audible and pair.q < 0.3 and px > 1.0 and (pair.d_ring and len(pair.d_ring) >= 29):
             if pair.lag0 is None or pair.stats.get("n", 0) % 25 == 0:

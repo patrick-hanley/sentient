@@ -159,6 +159,11 @@ WARM_GUARD = os.environ.get("SENTIENT_WARM_GUARD", "1") == "1"   # brain/warm.py
 TRUE_FACTS = os.environ.get("SENTIENT_TRUE_FACTS", "0") == "1"   # s4 16.34, s4c 16.00 vs 16.59: not a graded keep yet
 # the stronger facts sentence in the system prompt (s4: repeats 1 -> 9 with it; off until graded clean). The fact guard does not need it.
 STRICT_FACTS_PROMPT = os.environ.get("SENTIENT_STRICT_FACTS", "0") == "1"
+# The toy's speaker clips: its gain grows with the square of the volume and passes full scale at volume 100, so at 200 every sample
+# over a quarter of full scale is cut flat (150: 14,600, 200: 8,200, 255: 5,000). Measured Nov 29 on all three toys: the sent clip,
+# clipped at 32768 x (100 / volume)^2, matches what the other mics hear 4-5 dB better than the clip as sent, and that level is the
+# best fit at 150, 200 and 255 alike; at 100 clipping changes nothing. The canceller is given the clip the way the speaker plays it.
+AEC_SPK_FULL_VOL = float(os.environ.get("SENTIENT_AEC_SPK_FULL_VOL", "100"))   # 0 = hand the canceller the clip as sent
 AEC_PARTS = 8                # filter = 8 x 20 ms blocks = 160 ms of room echo
 AEC_MU = float(os.environ.get("SENTIENT_AEC_MU", "0.5"))
 AEC_SEARCH_S = 0.4           # seconds of the clip heard before the first GCC-PHAT lag search (warm starts skip it)

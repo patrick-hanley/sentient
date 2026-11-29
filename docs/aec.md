@@ -253,8 +253,7 @@ talkers in rotation, plus controls where nobody speaks. One run per row. Rig: `d
 
 * By talker, cancellation on: Dyno stopped 7 of 7, Sage 4 of 7, Penny 3 of 7. A second, shorter run with the Mac speaking 3 s
   later gave Dyno 3 of 3, Sage 0 of 3, Penny 0 of 3; a third (6 trials) Dyno 2 of 2, Sage 1 of 2, Penny 1 of 2. All together
-  Dyno 12 of 12, Sage 5 of 12, Penny 4 of 12. Not explained. (In the listening test above Dyno was the talker that was removed
-  worst, so being cut easily and being cancelled well are not the same thing.)
+  Dyno 12 of 12, Sage 5 of 12, Penny 4 of 12. Explained and partly fixed in the next section.
 * Speed: the log puts the cut a median 2.2 s after the Mac was told to speak, but `say` itself needs about 2 s before sound
   comes out. Timed against the child's first sound in the listeners' own recordings (3 trials where it could be read), the cut
   came 0.05-0.1 s after the level rose, so roughly 0.1-0.3 s after the child's first sound. Two cuts came about a second later
@@ -263,3 +262,56 @@ talkers in rotation, plus controls where nobody speaks. One run per row. Rig: `d
   the talker's level (median 2.4); it needs 3.0 times, held for 160 ms.
 * When the toy is not cut the child's line is not heard at all: the mics are closed to the ears while a toy talks.
 * When it is cut, the first word is sometimes clipped ("fell down. I worked on it all morning.", "Add pizza for lunch today.").
+
+## Nov 29 (3): why Sage and Penny were rarely stopped
+
+Found by replaying the raw dumps of the talk-over test (72 recordings, reference included) through the canceller on the Mac,
+one canceller per talker and listener in time order, with the decision's inputs logged per frame
+(`docs/private/hearing/cutin/why.py`). The replay gave the same ranking as the live runs (Dyno cut 12 of 12, Sage 8, Penny 6).
+Three causes:
+
+1. **A listener could freeze for good (bug, fixed).** After half a second of loud leftover that was not counted as speech the
+   canceller stops trusting its filter and should learn again. If a cut-in was half counted at that moment the count was never
+   cleared, and a non-zero count stops all learning, so the pair stayed untrusted, and deaf to cut-ins for that talker, until
+   the brain restarted. In the replay one pair fell into it on its 8th clip and missed the next four. Both places now clear
+   the count (`_block`, `_run_pair` in `brain/aec.py`).
+2. **The speaker clips, and the canceller was given the unclipped clip (fixed).** The speaker's gain grows with the square of
+   the volume and passes full scale at volume 100; above that the peaks are cut flat, at 32768 x (100 / volume)^2: 14,600 at
+   150, 8,200 at 200, 5,000 at 255. Clipping the sent clip at that level before comparing it with the mics was the best fit
+   on every toy at every volume tried, and at 100 clipping changed nothing. The canceller now gets the clip the way the
+   speaker plays it (`speaker_ref`, `AEC_SPK_FULL_VOL`). Sage's voice is the peakiest, so it lost most: its filter was
+   untrusted 53% (at Dyno's mic) and 89% (at Penny's mic) of the time the child was speaking, and an untrusted filter may not cut.
+
+   Best a fixed linear filter can do, from the coherence of the sent clip and the mic, toy talking alone (dB removed, median):
+
+   | volume | Dyno as sent | clipped | Sage as sent | clipped | Penny as sent | clipped |
+   |---|---|---|---|---|---|---|
+   | 100 | 20.5 | 20.5 | 15.0 | 15.0 | 18.0 | 18.0 |
+   | 150 | 13.6 | 18.2 | 11.3 | 12.9 | 15.5 | 16.3 |
+   | 200 | 5.4 | 10.8 | 4.7 | 9.5 | 8.4 | 12.1 |
+   | 255 | 2.7 | 7.2 | 1.9 | 6.3 | 5.1 | 10.4 |
+
+   Even with the fix a toy at 100 is cancelled about 10 dB better than at 200.
+3. **The Mac's voice is too quiet at two of the three mics (not changed).** A cut-in needs the leftover to be over 250 counts
+   for 120 ms. With the toy's voice removed, the Mac's line arrived at about 440 counts at Penny's mic, 230 at Dyno's and
+   160 at Sage's (75th percentile of the frames). So Penny's mic cuts whoever talks, Dyno's sometimes, Sage's never (0 cut-ins
+   in every live run). When Penny talks only the two quiet mics are listening. This is partly the layout: the Mac sat nearest Penny.
+
+Live again with 1 and 2 fixed, same rig, one run each:
+
+| | before | after |
+|---|---|---|
+| toy stopped | 14 of 21 | 18 of 21 |
+| Dyno talking | 7 of 7 | 7 of 7 |
+| Sage talking | 4 of 7 | 7 of 7 |
+| Penny talking | 3 of 7 | 4 of 7 |
+| child's line heard word for word | 10 of 21 | 13 of 21 |
+| toy stopped with nobody speaking | 0 of 3 | 0 of 3 |
+
+Replay of the 72 dumps with both fixes: Dyno 12 of 12, Sage 12 of 12, Penny 8 of 12, and no cut before the child spoke at the
+four listening pairs that had one before (two clips at Penny > Dyno still had one).
+
+* Not done: lowering the 250 floor (`AEC_MIN_RMS`). In the replay 190 changes nothing for Penny (8 of 12) and 150 gives
+  11 of 12 but three clips with a cut before the child spoke. It needs a live false-stop count first, and a real child at
+  a real distance may be louder at those mics than the Mac was.
+* Not tested: volumes other than 200 live; the clipping level between 100 and 150.
