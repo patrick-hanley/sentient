@@ -11,6 +11,7 @@
  *           POST /playclip?name=N plays it (blocking, like /play); GET /clips lists; POST /clipclear
  *           button click with no brain reachable plays the "hello" clip
  *   volume: POST /volume?v=0..255 sets the speaker volume (0 = silent), saved in NVS across reboots
+ *   mic   : POST /mic?pga=0..10&vol=0..255&hpf=0..255&ch=0..2&sh=-4..6[&save=1] sets the mic gain staging (3.10)
  *           button click / hold -> "BTN click" / "BTN hold" over UDP
  * IMU:    BMI270 motion events (imu_events.h) -> "IMU <sleep|woken|tossed|shaken|rocked|dropped|spun|upside_down>" over UDP,
  *         and the toy plays its own flash clip "imu_<event>" at once (snore loops softly while it lies still).
@@ -59,7 +60,7 @@ struct WifiCred { const char* ssid; const char* pass; int channel = 0; };  // ch
 #include "secrets.h"
 static constexpr uint16_t BRAIN_PORT = 5005;
 static constexpr uint16_t ATOM_PORT  = 5006;
-static constexpr const char* FW_VERSION = "toy-client-3.9";
+static constexpr const char* FW_VERSION = "toy-client-3.10";
 
 // ---------- GC0308 camera pins — AtomS3R-CAM ----------
 #define CAM_SIOD   12
@@ -83,7 +84,14 @@ static constexpr uint32_t SAMPLE_RATE  = 16000;
 static constexpr size_t   FRAME        = 320;            // 20 ms
 static constexpr size_t   RING         = 8;
 static constexpr size_t   PLAY_MAX     = SAMPLE_RATE * 30; // 30 s of speech
-static int16_t* mic_ring   = nullptr;
+static int16_t* mic_ring   = nullptr;        // RING slots of FRAME stereo pairs, straight from the codec
+// 3.10: mic gain staging, settable at run time (POST /mic) and kept in NVS "toy". Up to 3.9 all the gain was digital
+// (codec volume +32 dB on an amplifier at 0 dB), which lifts the converter's own noise with the voice.
+static uint8_t  mic_pga = 8;      // codec analog amplifier, 0..10 = 0..30 dB in 3 dB steps (3.9: 0)
+static uint8_t  mic_vol = 0xCF;   // codec digital volume, 0xBF = 0 dB, 0.5 dB a step (3.9: 0xFF = +32 dB). 24 dB moved to the amplifier.
+static uint8_t  mic_hpf = 0x64;   // codec register 0x1C: rumble filter (3.9: 0x6A, which let 10 dB more through below 150 Hz)
+static uint8_t  mic_ch  = 0;      // 0 = left slot, 1 = right slot, 2 = mean of both. Measured: both slots carry the same samples.
+static int8_t   mic_sh  = -1;     // output = value * 2^mic_sh; -1 keeps the loudness the brain was tuned on
 static size_t   ring_idx   = 0;
 static size_t   frames_rec = 0;
 static uint16_t mic_seq    = 0;
@@ -171,9 +179,9 @@ static const Reg SPK_WRITE[] = {{0x18,0x00,0x80},{0x18,0x01,0xB5},{0x18,0x02,0x1
 static const Reg SPK_CHECK[] = {{0x18,0x0D,0x01},{0x18,0x12,0x00},{0x18,0x13,0x10},{0x18,0x32,0xFF}};
 static const Reg AMP_WRITE[] = {{0x43,0x03,0xFF},{0x43,0x07,0x00},{0x43,0x0B,0x00},{0x43,0x05,0xFF}};
 static const Reg AMP_CHECK[] = {{0x43,0x05,0xFF}};
-static const Reg MIC_WRITE[] = {{0x18,0x00,0x80},{0x18,0x01,0xBA},{0x18,0x02,0x18},{0x18,0x0D,0x01},
-                                {0x18,0x0E,0x02},{0x18,0x14,0x10},{0x18,0x17,0xFF},{0x18,0x1C,0x6A}};
-static const Reg MIC_CHECK[] = {{0x18,0x0D,0x01},{0x18,0x0E,0x02},{0x18,0x14,0x10},{0x18,0x17,0xFF}};
+static Reg MIC_WRITE[] = {{0x18,0x00,0x80},{0x18,0x01,0xBA},{0x18,0x02,0x18},{0x18,0x0D,0x01},
+                          {0x18,0x0E,0x02},{0x18,0x14,0x10},{0x18,0x17,0xFF},{0x18,0x1C,0x6A}};
+static Reg MIC_CHECK[] = {{0x18,0x0D,0x01},{0x18,0x0E,0x02},{0x18,0x14,0x10},{0x18,0x17,0xFF}};
 static uint16_t spk_fix = 0, spk_fail = 0, mic_fix = 0, mic_fail = 0;
 static bool has_amp_expander = false;   // newer Voice/Echo Base revision (PI4IOE at 0x43)
 #define NREGS(a) (sizeof(a) / sizeof(a[0]))
@@ -213,6 +221,14 @@ static void ensure_speaker() {
   ensure_regs(SPK_CHECK, NREGS(SPK_CHECK), SPK_WRITE, NREGS(SPK_WRITE), spk_fix, spk_fail, "Speaker");
   if (has_amp_expander)
     ensure_regs(AMP_CHECK, NREGS(AMP_CHECK), AMP_WRITE, NREGS(AMP_WRITE), spk_fix, spk_fail, "Amp");
+}
+
+// M5Unified writes its own gain (amplifier 0 dB, volume +32 dB) on every Mic.begin(); ours go on top.
+static void mic_gain_apply() {
+  MIC_WRITE[5].val = MIC_CHECK[2].val = 0x10 | (mic_pga > 10 ? 10 : mic_pga);
+  MIC_WRITE[6].val = MIC_CHECK[3].val = mic_vol;
+  MIC_WRITE[7].val = mic_hpf;
+  regs_write(&MIC_WRITE[5], 3);
 }
 
 static void ensure_mic() {
@@ -396,6 +412,27 @@ static esp_err_t clip_play_handler(httpd_req_t* req) {
   return play_and_reply(req, got, SAMPLE_RATE);
 }
 
+// POST /mic?pga=0..10&vol=0..255&hpf=0..255&ch=0..2&sh=-4..6[&save=1] : any subset; applied at once, kept over a reboot with save=1.
+static esp_err_t mic_handler(httpd_req_t* req) {
+  int v;
+  if ((v = query_int(req, "pga", -1)) >= 0 && v <= 10)  mic_pga = v;
+  if ((v = query_int(req, "vol", -1)) >= 0 && v <= 255) mic_vol = v;
+  if ((v = query_int(req, "hpf", -1)) >= 0 && v <= 255) mic_hpf = v;
+  if ((v = query_int(req, "ch", -1)) >= 0 && v <= 2)    mic_ch = v;
+  if ((v = query_int(req, "sh", -99)) >= -4 && v <= 6)  mic_sh = v;
+  if (M5.Mic.isEnabled() && !playing) mic_gain_apply();
+  if (query_int(req, "save", 0) == 1) {
+    Preferences vp;
+    vp.begin("toy", false);
+    vp.putUChar("mpga", mic_pga); vp.putUChar("mvol", mic_vol); vp.putUChar("mhpf", mic_hpf);
+    vp.putUChar("mch", mic_ch);   vp.putChar("msh", mic_sh);
+    vp.end();
+  }
+  char msg[64];
+  snprintf(msg, sizeof(msg), "OK pga %u vol %u hpf %u ch %u sh %d", mic_pga, mic_vol, mic_hpf, mic_ch, mic_sh);
+  return httpd_resp_send(req, msg, strlen(msg));
+}
+
 static esp_err_t volume_handler(httpd_req_t* req) {
   int v = query_int(req, "v", -1);
   if (v < 0 || v > 255) { httpd_resp_send_err(req, HTTPD_400_BAD_REQUEST, "v=0..255"); return ESP_FAIL; }
@@ -446,12 +483,12 @@ static esp_err_t clip_clear_handler(httpd_req_t* req) {
 }
 
 static esp_err_t status_handler(httpd_req_t* req) {
-  char js[352];
+  char js[400];
   snprintf(js, sizeof(js),
            "{\"mac\":\"%s\",\"fw\":\"%s\",\"cam\":%d,\"cam_port\":%d,\"mic\":%d,\"spk\":%d,\"playing\":%d,\"rssi\":%d,"
-           "\"spk_fix\":%u,\"spk_fail\":%u,\"mic_fix\":%u,\"mic_fail\":%u,\"amp\":%d,\"clips\":%d,\"vol\":%u,\"imu\":%d}",
+           "\"spk_fix\":%u,\"spk_fail\":%u,\"mic_fix\":%u,\"mic_fail\":%u,\"amp\":%d,\"clips\":%d,\"vol\":%u,\"imu\":%d,\"mic_gain\":[%u,%u,%u,%u,%d]}",
            mac_str, FW_VERSION, cam_ok, cam_port, M5.Mic.isEnabled(), M5.Speaker.isEnabled(),
-           (int)(playing || play_pending), WiFi.RSSI(), spk_fix, spk_fail, mic_fix, mic_fail, has_amp_expander, clip_count(), spk_volume, imu_state());
+           (int)(playing || play_pending), WiFi.RSSI(), spk_fix, spk_fail, mic_fix, mic_fail, has_amp_expander, clip_count(), spk_volume, imu_state(), mic_pga, mic_vol, mic_hpf, mic_ch, mic_sh);
   httpd_resp_set_type(req, "application/json");
   return httpd_resp_send(req, js, strlen(js));
 }
@@ -522,6 +559,8 @@ static void start_http() {
   httpd_uri_t upd = { "/update",    HTTP_POST, update_handler,     nullptr };
   httpd_register_uri_handler(server, &upd);
   httpd_register_uri_handler(server, &vol);
+  httpd_uri_t mic = { "/mic",       HTTP_POST, mic_handler,        nullptr };
+  httpd_register_uri_handler(server, &mic);
   httpd_register_uri_handler(server, &cpu);
   httpd_register_uri_handler(server, &cpl);
   httpd_register_uri_handler(server, &cls);
@@ -718,7 +757,7 @@ static void service_udp() {
 }
 
 // ---------- audio ----------
-static void mic_on()  { M5.Speaker.end(); M5.Mic.begin(); ensure_mic(); frames_rec = 0; chain_ok = false; }
+static void mic_on()  { M5.Speaker.end(); M5.Mic.begin(); mic_gain_apply(); ensure_mic(); frames_rec = 0; chain_ok = false; }
 static void spk_on()  { while (M5.Mic.isRecording()) M5.delay(1); M5.Mic.end(); M5.Speaker.begin(); ensure_speaker(); }
 
 static void do_playback() {
@@ -753,12 +792,12 @@ static void do_playback() {
 
 static void stream_mic() {
   if (!M5.Mic.isEnabled()) { delay(5); return; }
-  int16_t* slot = &mic_ring[ring_idx * FRAME];
+  int16_t* slot = &mic_ring[ring_idx * FRAME * 2];
   // Capture time of this slot's first sample: it follows the previous slot back to back (the codec never stops), unless
   // we were late calling record(): then the codec had nothing to fill, audio was lost, and the slot starts when we asked.
   int64_t t_call = esp_timer_get_time();
   int64_t t_start = (chain_ok && chain_ts + FRAME_US > t_call) ? chain_ts + FRAME_US : t_call;
-  if (!M5.Mic.record(slot, FRAME, SAMPLE_RATE)) return;
+  if (!M5.Mic.record(slot, FRAME * 2, SAMPLE_RATE, true)) return;
   chain_ts = t_start;
   chain_ok = true;
   ring_ts[ring_idx] = t_start;
@@ -777,7 +816,13 @@ static void stream_mic() {
     pkt[0] = 'M';
     pkt[1] = mic_seq & 0xFF;
     pkt[2] = mic_seq >> 8;
-    memcpy(pkt + 3, &mic_ring[done * FRAME], FRAME * 2);
+    const int16_t* st = &mic_ring[done * FRAME * 2];
+    for (size_t i = 0; i < FRAME; ++i) {
+      int32_t v = mic_ch == 0 ? st[2 * i] : mic_ch == 1 ? st[2 * i + 1] : (st[2 * i] + st[2 * i + 1] + 1) >> 1;
+      v = mic_sh >= 0 ? v << mic_sh : v >> -mic_sh;
+      int16_t o = v > 32767 ? 32767 : v < -32768 ? -32768 : (int16_t)v;
+      memcpy(pkt + 3 + 2 * i, &o, 2);
+    }
     memcpy(pkt + 3 + FRAME * 2, &ts, 8);           // little-endian int64 microseconds, same clock as SYNCR/PLAYING
     udp.beginPacket(brain_ip, BRAIN_PORT);
     udp.write(pkt, sizeof(pkt));
@@ -834,12 +879,18 @@ void setup() {
     // read (mono = all zeros). Capture stereo; record(..., mono) mixes it down.
     auto mc = M5.Mic.config();
     mc.stereo = true;
+    mc.magnification = 2;   // with over_sampling 1 this is gain 1: the codec's own samples
     M5.Mic.config(mc);
   }
   {
     Preferences vp;
     vp.begin("toy", true);
     spk_volume = vp.getUChar("vol", 200);
+    mic_pga = vp.getUChar("mpga", mic_pga);
+    mic_vol = vp.getUChar("mvol", mic_vol);
+    mic_hpf = vp.getUChar("mhpf", mic_hpf);
+    mic_ch  = vp.getUChar("mch", mic_ch);
+    mic_sh  = vp.getChar("msh", mic_sh);
     vp.end();
   }
   M5.Speaker.setVolume(spk_volume);
@@ -874,7 +925,7 @@ void setup() {
                 has_amp_expander ? "yes" : "no", fs_ok ? "OK" : "FAILED", clip_count(),
                 fs_ok ? (unsigned)LittleFS.usedBytes() : 0, fs_ok ? (unsigned)LittleFS.totalBytes() : 0);
 
-  mic_ring = (int16_t*)heap_caps_calloc(RING * FRAME, sizeof(int16_t), MALLOC_CAP_INTERNAL | MALLOC_CAP_8BIT);
+  mic_ring = (int16_t*)heap_caps_calloc(RING * FRAME * 2, sizeof(int16_t), MALLOC_CAP_INTERNAL | MALLOC_CAP_8BIT);
   play_buf = (int16_t*)heap_caps_malloc(PLAY_MAX * sizeof(int16_t), MALLOC_CAP_SPIRAM);
   if (!mic_ring || !play_buf) Serial.println("ALLOC FAILED (is PSRAM = OPI PSRAM?)");
 

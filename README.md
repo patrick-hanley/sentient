@@ -40,7 +40,7 @@ flowchart LR
   cam -.-> gemma
   voice --> spk
 ```
-Three toys, one firmware (AtomS3R-CAM + Voice Base, 3.9). Audio goes to the brain over UDP and comes back over HTTP.
+Three toys, one firmware (AtomS3R-CAM + Voice Base, 3.10). Audio goes to the brain over UDP and comes back over HTTP.
 
 ## Story mode
 

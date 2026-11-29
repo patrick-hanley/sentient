@@ -62,6 +62,32 @@ oldest turn every turn once it held eight, so the server read the whole history 
 Dropping half at once brings that to 0.2 s on three turns in four; the spoken test then gave 2.2 s. Replies and what is still
 open: `gemma-kids-social-model-plan.md`, 3k.
 
+## The toys' mics: gain moved from digital to analog (firmware 3.10)
+Up to firmware 3.9 the codec's amplifier sat at 0 dB and all the gain was digital (+32 dB), so the converter's own hiss was
+lifted with the voice: every toy had the same noise floor (10-11 counts) however loud the voice was. Firmware 3.10 puts 24 dB
+on the amplifier, takes 24 dB off the digital volume and turns on the codec's stronger rumble filter. Loudness is unchanged,
+so nothing in the brain needed retuning.
+
+![Noise by frequency and speech over noise, firmware 3.9 against 3.10](img/hearing-micgain.png)
+
+| Same 71 lines, recorded again | 3.9 | 3.10 |
+|---|---|---|
+| Noise floor (counts rms), Penny / Dyno / Sage | 11.0 / 10.3 / 10.9 | 3.9 / 3.4 / 3.8 |
+| Speech over noise, Penny / Dyno / Sage | 34 / 28 / 24 dB | 43 / 38 / 33 dB |
+| Parakeet words wrong, Penny / Dyno / Sage | 1.9 / 1.8 / 2.4% | 1.9 / 3.3 / 1.8% |
+| Moonshine tiny words wrong | 27 / 38 / 46% | 18 / 19 / 44% |
+| Small streaming recogniser (story mode) words wrong | 71 / 90 / 85% | 70 / 93 / 89% |
+| Gemma's own hearing, words wrong, Dyno / Sage | 23 / 21% | 23 / 20% |
+
+The hiss is 9 dB lower on every toy. Parakeet was already at about 2% and stays there (the differences are one or two lines),
+and Gemma's own hearing does not move either: noise was not what limited them. The gain shows on a weaker recogniser, and should show in a noisier room or with a quieter voice. The small streaming
+recogniser does not improve: noise was not its problem.
+
+Also measured: the codec sends the same samples in both stereo slots, so the old "mean of both" lost nothing, and the gain
+levels off from 12 dB on the amplifier (what is left is the room and the mic capsule). The settings can be changed on a running
+toy: `POST http://<toy>/mic?pga=0..10&vol=0..255&hpf=..&ch=0..2&sh=-4..6[&save=1]`; `/status` shows them as `mic_gain`.
+`pga=0&vol=255&hpf=106&ch=2` is the 3.9 behaviour. Chart: `python tools/hearing/plot_micgain.py`.
+
 ## Tried and not adopted
 - **Combining the three mics** (aligned by cross-correlation, weighted by each mic's signal to noise, summed). It helped the
   weaker recognisers (Moonshine base 8.6% to 5.7%, Moonshine tiny 13.0% to 10.5%) and did nothing for Parakeet (2.3% against

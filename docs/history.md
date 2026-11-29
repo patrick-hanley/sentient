@@ -29,7 +29,7 @@ The dashboard is on :8080 and the Parent Board on :8090. Toys find the brain by 
 
 ## Running it
 Jetson: `sentient@sentient-jetson.local`, services `sentient-brain`, `sentient-kitten`, `jetson-perf` (`docs/jetson.md`). Deploy: copy `brain/` and `tools/` to `/data/sentient` (never `brain/data`), restart `sentient-brain`. A fresh start has the mics live and the Parent Board locked until the PIN is entered.
-Dashboard `:8080`: `POST /muteall?on=1|0` (speakers), `/mute?on=1|0` (mics), camera mode, idle chatter. Firmware: `python3 tools/ota.py --ssh sentient@sentient-jetson.local` (toys are on 3.9).
+Dashboard `:8080`: `POST /muteall?on=1|0` (speakers), `/mute?on=1|0` (mics), camera mode, idle chatter. Firmware: `python3 tools/ota.py --ssh sentient@sentient-jetson.local` (toys are on 3.10).
 Tests: `for t in tools/test_*.py; do .venv/bin/python $t; done` (18 suites).
 
 ## Open items
