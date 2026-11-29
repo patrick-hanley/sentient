@@ -65,6 +65,16 @@ mid-sentence when the child cuts in.
 On the real toys this removes most of the talking toy from the other microphones (71% of its words still audible before, 10%
 after) and lets the child be understood (65% of words wrong before, 13% after). [Echo cancellation and barge-in](docs/aec.md)
 
+A sample, recorded on the toys: Sage talks, the Mac speaks a child's line over it, and Dyno listens. The first file is Dyno's
+microphone as it is; the second is the same moment after the brain's cancellation. Both voices are synthetic.
+[Without cancellation (wav)](docs/audio/talkover-without-cancellation.wav) ·
+[with cancellation (wav)](docs/audio/talkover-with-cancellation.wav)
+
+<p align="center"><img src="docs/img/aec-talkover.png" alt="Two spectrograms of the same 12 seconds at Dyno's microphone. Without cancellation Sage's voice fills the picture and the recogniser writes down Sage's sentence; with cancellation Sage's voice is mostly gone and the recogniser writes the child's line, My tower fell down. I worked on it all morning." width="860"></p>
+
+This sample is one of the cleaner ones. Over 36 such moments (12 lines over each toy, toys at full play volume) the better of the
+two listening toys got the child's line word for word 6% of the time without cancellation and 75% with it.
+
 ## A parent tells the toys about their child
 
 The Parent Board is a small website on the brain. Anyone at home can read it and send a cue; a family PIN is asked to add,

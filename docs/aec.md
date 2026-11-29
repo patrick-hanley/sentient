@@ -199,3 +199,41 @@ penny->sage both, penny->dyno 05, sage->penny 02), so their first lines are unch
 ## Nov 14 (6): on by default
 
 `SENTIENT_AEC` now defaults to 1 (user decision). `SENTIENT_AEC=0` in the service environment turns it off.
+
+## Nov 29: a toy talks over the Mac "child", scored with the new ears
+
+First test with the child's voice coming from outside the toys (the Mac's `say`, output volume 64) and with the
+recogniser the brain now uses (Parakeet). One toy says a 12 s sentence at play volume (200); the Mac speaks a child's line about
+4 s in; the two other toys listen. Mics were muted in the brain, so nothing cut the talker. 12 child lines over each of the
+three talkers = 36 moments, 72 listener recordings, one run. Raw mic and canceller output come from the same dump
+(`SENTIENT_AEC_DUMP`), so "without" is exactly what the brain gets with `SENTIENT_AEC=0`. Toys run firmware 3.10.
+
+| 72 listener recordings | without cancellation | with cancellation |
+|---|---|---|
+| child's words wrong (best-matching stretch of the transcript) | 75% | 24% |
+| child's line word for word | 4% | 57% |
+| talking toy's words still in the transcript | 93% | 32% |
+| the better of the two listeners, per moment (36): words wrong | 65% | 12% |
+| the better of the two listeners: word for word | 6% | 75% |
+
+| talker > listener (12 each) | child's words wrong, without -> with | toy's words heard, without -> with |
+|---|---|---|
+| dyno > sage | 95% -> 54% | 99% -> 48% |
+| dyno > penny | 73% -> 26% | 94% -> 49% |
+| sage > dyno | 89% -> 27% | 91% -> 17% |
+| sage > penny | 67% -> 6% | 87% -> 31% |
+| penny > dyno | 64% -> 19% | 94% -> 29% |
+| penny > sage | 60% -> 11% | 91% -> 20% |
+
+* Dyno as the talker is the weak case: half of its words survive at both listeners.
+* The level drop over the whole clip (child included) averages 5.7 dB; the Nov 14 figure of 20 dB was for stretches with the toy
+  alone, at volume 70-120. Not measured here: the toy-alone drop at volume 200, and whether the stored echo paths from before
+  firmware 3.10 (different mic gain and rumble filter) slowed the first clips.
+* "Stop talking." is the hardest line (2 words, lost in 3 of 6 recordings even with cancellation).
+* Not tested: barge-in itself (does the toy stop, and how fast) with the Mac as the child; a real child's voice.
+
+<p align="center"><img src="img/aec-talkover.png" alt="Spectrograms of one moment at Dyno's microphone without and with cancellation while Sage talks and the Mac speaks a child's line" width="860"></p>
+
+Sample of that moment: [without](audio/talkover-without-cancellation.wav), [with](audio/talkover-with-cancellation.wav) (same gain on
+both; made by `tools/hearing/plot_talkover.py`). Rig and all recordings: `docs/private/hearing/talkover` (git-ignored): `run.sh`
+plays, `score.py` scores on the Jetson.

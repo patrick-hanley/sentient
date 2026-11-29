@@ -88,6 +88,34 @@ levels off from 12 dB on the amplifier (what is left is the room and the mic cap
 toy: `POST http://<toy>/mic?pga=0..10&vol=0..255&hpf=..&ch=0..2&sh=-4..6[&save=1]`; `/status` shows them as `mic_gain`.
 `pga=0&vol=255&hpf=106&ch=2` is the 3.9 behaviour. Chart: `python tools/hearing/plot_micgain.py`.
 
+## Noise, room echo and a higher voice (Nov 29, simulated)
+
+Every test above was in a quiet room. Here the toys' own recordings (71 lines on each of the three mics, firmware 3.10, 213
+files) get a disturbance mixed in and Parakeet reads them again. Nothing is played; `tools/hearing/noise.py` runs on the Jetson
+with the brain stopped. Levels are against the voice's level while it speaks.
+
+<p align="center"><img src="img/hearing-noise.png" alt="Left: words wrong against the level of added steady noise, six other voices and one other voice. Steady noise stays under 10% until it is 5 dB below the voice; one other voice already gives 19% at 20 dB below. Right: room echo of 0.3 to 1.0 s gives 3 to 7%, 17% when far away in a 1.0 s room; a voice raised 15% or 30% gives 3% and 7%" width="860"></p>
+
+| added | words wrong | lines word for word |
+|---|---|---|
+| nothing | 2.6% | 91% |
+| room echo 0.3 s / 0.6 s / 1.0 s (echo as strong as the direct voice) | 3.3% / 5.0% / 7.0% | 87% / 83% / 76% |
+| room echo 0.6 s / 1.0 s, echo twice the direct voice (child far away) | 9.0% / 16.7% | 72% / 56% |
+| steady noise 20 / 10 / 5 / 0 dB below the voice | 2.3% / 5.0% / 9.9% / 23.3% | 90% / 84% / 73% / 51% |
+| six other voices 20 / 10 / 5 / 0 dB below | 2.8% / 12.0% / 36.0% / 85.6% | 92% / 69% / 31% / 3% |
+| one other voice 20 / 10 / 5 / 0 dB below | 19.0% / 50.0% / 85.5% / 114% | 68% / 37% / 11% / 2% |
+| voice 15% / 30% higher (and that much faster) | 3.3% / 6.6% | 87% / 77% |
+
+* An ordinary room's echo and steady noise cost little. One other clear voice is the weak point: Parakeet writes that voice's
+  words down too (extra words count as wrong, which is why the figure passes 100%). A TV or a sibling would do this.
+* How it is simulated: echo = the recording convolved with decaying noise (on top of the real room already in it); steady noise
+  = pink noise; other voices = other lines from the same mic, so the same Mac voice (a different voice may be easier or harder);
+  higher voice = the recording resampled, which also speeds it up. None of this is a real child or a real noisy room.
+* Moonshine base was run too but its rows are not valid: the script fed it the quiet recordings without the level
+  normalisation the brain applies, and it returned nothing for 70 of 213 clean files.
+
+A toy talking over the child is a separate case with its own remedy: see [echo cancellation](aec.md), Nov 29.
+
 ## Tried and not adopted
 - **Combining the three mics** (aligned by cross-correlation, weighted by each mic's signal to noise, summed). It helped the
   weaker recognisers (Moonshine base 8.6% to 5.7%, Moonshine tiny 13.0% to 10.5%) and did nothing for Parakeet (2.3% against
