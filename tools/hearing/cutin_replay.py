@@ -10,7 +10,10 @@ Per clip it reports whether a cut-in fired while the child spoke, whether one fi
 Parakeet model is on this machine, what the ears would be handed: the frames the cut-in returns (the pre-roll) followed by the
 canceller's output for the next seconds. In a dump the toy was never stopped, so it talks on under the child; live it stops.
 
-    python tools/hearing/cutin_replay.py DUMP_DIR [--ears MODEL_DIR] [--json OUT] [NAME=VALUE ...]
+    python tools/hearing/cutin_replay.py DUMP_DIR [--vol 200] [--ears MODEL_DIR] [--json OUT] [NAME=VALUE ...]
+
+--vol is the toys' speaker volume when the dumps were made, if the dumps hold the clip as sent (made before Nov 29, or with
+SENTIENT_AEC_SPK_FULL_VOL=0): the clip is then clipped the way the speaker clips it, as the live brain now does.
 
 NAME=VALUE overrides a brain.config or brain.aec attribute for the run (AEC_PREROLL_FRAMES=60, AEC_MIN_RMS=150 ...).
 """
@@ -37,14 +40,24 @@ def words(s):
     return [FIX.get(w, w.replace("'", "")) for w in re.findall(r"[a-z0-9']+", s.lower())]
 
 
-def wer(ref, hyp):
-    r, h = words(ref), words(hyp)
+def _edits(r, h):
     d = list(range(len(h) + 1))
     for i in range(1, len(r) + 1):
         p, d[0] = d[0], i
         for j in range(1, len(h) + 1):
             p, d[j] = d[j], min(d[j] + 1, d[j - 1] + 1, p + (r[i - 1] != h[j - 1]))
-    return d[-1] / max(1, len(r))
+    return d[-1]
+
+
+def wer(ref, hyp):
+    """Share of the child's words that are wrong in the best-matching stretch of what was heard. In a dump the toy talks on
+    under the child, so its words around the child's line do not count; a missing first word of the child's does."""
+    r, h = words(ref), words(hyp)
+    best = len(r)
+    for a in range(len(h) + 1):
+        for b in range(a, min(len(h), a + 2 * len(r)) + 1):
+            best = min(best, _edits(r, h[a:b]))
+    return best / max(1, len(r))
 
 
 def load_ears(model_dir):
@@ -63,7 +76,7 @@ def load_ears(model_dir):
     return hear
 
 
-def replay_pair(talker, listener, files, lines, hear=None):
+def replay_pair(talker, listener, files, lines, hear=None, vol=None):
     """One canceller for every clip of this pair, in time order. Returns one row per clip."""
     m = aec.AecManager(paths=None)
     m.dump_dir = None
@@ -81,7 +94,7 @@ def replay_pair(talker, listener, files, lines, hear=None):
             seq += 1
             m.feed(listener, fill[(j % 15) * B:(j % 15 + 1) * B], seq & 0xFFFF, float(arr[0]) - (gap - j) * 0.02,
                    float(cap[0]) - (gap - j) * 0.02 if cap[0] > 0 else None)
-        m.begin(talker, ref, dispatch)
+        m.begin(talker, aec.speaker_ref(ref, vol) if vol else ref, dispatch)
         playing = played = False
         end = t0 + len(ref) / FS
         T, outs, level, barges = [], [], [], []
@@ -149,7 +162,7 @@ def main(argv):
     hear = load_ears(opts["--ears"]) if "--ears" in opts else None
     rows = []
     for (a, b), fl in sorted(files.items()):
-        rows += replay_pair(a, b, fl, lines, hear)
+        rows += replay_pair(a, b, fl, lines, hear, opts.get("--vol"))
         v = [r for r in rows if (r["talker"], r["listener"]) == (a, b)]
         w = [r["wrong"] for r in v if "wrong" in r]
         print(f"{a:5}>{b:5} clips {len(v):2}  cut {sum(r['cut'] for r in v):2}  clips with a cut before the child {sum(bool(r['early']) for r in v)}"

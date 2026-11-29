@@ -174,6 +174,11 @@ AEC_DT_RATIO = 2.0           # residual amplitude over the predicted leftover ec
 AEC_MIN_RMS = float(os.environ.get("SENTIENT_AEC_MIN_RMS", "250"))          # ...and it must be at least this loud (int16 RMS)
 AEC_BARGE_MS = 120           # ...for this long, mostly speech to webrtcvad, to cut the toy
 AEC_PREROLL_FRAMES = 35      # residual frames (0.7 s) kept before the first loud one, so a soft first word is not lost ("Dyno, what..." came out as "color shirt...")
+# ...and when the cut comes late (a quiet mic, a soft first word) the pre-roll starts at the child's first sound instead: back over
+# the blocks louder than the toy's leftover, across pauses of up to GAP blocks, plus LEAD blocks, at most MAX blocks. 0 = fixed pre-roll.
+AEC_ONSET_GAP_FRAMES = 25
+AEC_ONSET_LEAD_FRAMES = 15
+AEC_ONSET_MAX_FRAMES = int(os.environ.get("SENTIENT_AEC_ONSET_MAX_FRAMES", "110"))
 AEC_EXPLAIN_RATIO = 0.45     # a loud residual that a re-adapted filter removes this much of is echo-path change, not the child
 AEC_WARM = 0                 # 1 = a later clip of a pair starts cancelling at once with the last filter and lag (verified after AEC_WARM_S)
 AEC_WARM_S = 0.2             # audible echo heard before the warm lag is checked with a narrow GCC-PHAT

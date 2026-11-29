@@ -33,6 +33,43 @@ class RelearnTests(unittest.TestCase):
         self.assertTrue(pair.learn_ok, "the pair is still frozen: it will never trust its filter again")
 
 
+class OnsetTests(unittest.TestCase):
+    """What a cut-in hands to the ears starts at the child's first sound, not a fixed time before the loud run."""
+
+    def frames_from(self, louder_blocks, run_start=120, n=128):
+        m = aec.AecManager(paths=None)
+        pair = aec.Pair("dyno", aec.Listener("penny"))
+        for i in range(n):
+            pair.res_ring.append((i * B, np.full(B, i, "<i2"), i in louder_blocks))
+        pair.run_start = run_start * B
+        return [int(f[0]) for f in m._from_onset(pair)]
+
+    def test_no_earlier_sound_keeps_the_fixed_preroll(self):
+        got = self.frames_from(set())
+        self.assertEqual(got[0], 120 - config.AEC_PREROLL_FRAMES)
+        self.assertEqual(got[-1], 127)
+
+    def test_a_late_cut_reaches_back_to_the_first_sound(self):
+        got = self.frames_from(set(range(60, 70)) | set(range(85, 100)))      # two words with a pause, then the loud run at 120
+        self.assertEqual(got[0], 60 - config.AEC_ONSET_LEAD_FRAMES)
+
+    def test_sound_before_a_long_pause_is_not_the_child(self):
+        got = self.frames_from(set(range(40, 50)))                            # 70 blocks (1.4 s) of quiet before the run
+        self.assertEqual(got[0], 120 - config.AEC_PREROLL_FRAMES)
+
+    def test_never_further_back_than_the_limit(self):
+        got = self.frames_from(set(range(0, 120)), run_start=125, n=130)
+        self.assertGreaterEqual(got[0], 125 - config.AEC_ONSET_MAX_FRAMES - config.AEC_ONSET_LEAD_FRAMES)
+
+    def test_switched_off(self):
+        old, config.AEC_ONSET_MAX_FRAMES = config.AEC_ONSET_MAX_FRAMES, 0
+        try:
+            got = self.frames_from(set(range(60, 100)))
+        finally:
+            config.AEC_ONSET_MAX_FRAMES = old
+        self.assertEqual(got[0], 120 - config.AEC_PREROLL_FRAMES)
+
+
 class SpeakerRefTests(unittest.TestCase):
     def test_clip_level_follows_the_volume_squared(self):
         x = np.array([0, 4000, -30000, 20000], np.float32)

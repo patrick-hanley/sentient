@@ -392,7 +392,8 @@ class Pair:
         self.lag0: int | None = None         # where the echo sits against the placed reference when the filter was last good
         self.run = self.voiced = 0
         self.run_start = None
-        self.res_ring: collections.deque = collections.deque(maxlen=80)   # (n, residual int16) for the true start (AEC_PREROLL_FRAMES + run)
+        self.res_ring: collections.deque = collections.deque(maxlen=130)  # (n, residual int16, louder than the leftover echo?) for the true start of a cut-in
+        self.louder = False                  # this block's leftover was louder than the filter leaves of the toy (a second voice, perhaps)
         self.x_ring: collections.deque = collections.deque(maxlen=30)     # reference blocks, for the mismatch check
         self.d_ring: collections.deque = collections.deque(maxlen=30)     # mic blocks, same
         self.audible = 0                     # blocks of this clip with audible echo, while placing
@@ -675,7 +676,7 @@ class AecManager:
         e, dt = self._block(pair, x, d)
         pair.next_n = ns + B
         e16 = np.clip(e, -32768, 32767).astype("<i2")
-        pair.res_ring.append((ns, e16))
+        pair.res_ring.append((ns, e16, pair.louder))
         pair.x_ring.append(x)
         pair.d_ring.append(d)
         out.pcm, out.cancelling = e16, pair.q < 0.6
@@ -684,7 +685,7 @@ class AecManager:
             es = pair.sup.process(e, pair.y_last, pair.learn_ok, bool(pair.dt_hang or pair.run),
                                   (ns - self._s0(pair, clip)) < config.AEC_RES_ONSET_S * FS, x3, pair.learn_ok and pair.q < 0.3)
             out.pcm = np.clip(es, -32768, 32767).astype("<i2")
-            pair.res_ring[-1] = (ns, out.pcm)
+            pair.res_ring[-1] = (ns, out.pcm, pair.louder)
         if pair.verify and rms(e) > rms(d):               # warm start not checked yet: never worse than the raw mic
             out.pcm, out.cancelling = pcm, False
             m = self._mag_out(pair, clips, ns, pcm)
@@ -816,6 +817,7 @@ class AecManager:
         trusted = pair.q < 0.6
         dt = trusted and pe > max(config.AEC_DT_RATIO ** 2 * expected, config.AEC_MIN_RMS ** 2)
         louder = trusted and pe > max(2.0 * expected, (0.5 * config.AEC_MIN_RMS) ** 2)    # a second voice may be starting: do not learn from it
+        pair.louder = bool(dt or louder)
         if dt or louder:
             pair.dt_hang = 5
             pair.dt_run += 1
@@ -862,11 +864,34 @@ class AecManager:
             if self._realign(pair, pair.run + 2):   # the toy was nudged, not the child talking: re-centre the filter, no cut
                 return None
             pair.stats["barges"] += 1
-            start = pair.run_start - config.AEC_PREROLL_FRAMES * B
-            frames = [f for n, f in pair.res_ring if n >= start]
+            frames = self._from_onset(pair)
             pair.run = pair.voiced = 0
             return frames
         return None
+
+    def _from_onset(self, pair: Pair) -> list:
+        """The leftover frames to hand to the ears after a cut-in, from the child's first sound. The cut-in needs a loud run
+        and can come a second after the child began (a quiet mic, a soft first word): the fixed pre-roll then starts inside
+        the sentence ("Be quiet, Dad is calling." arrived as "Dad is calling."). So walk back from the loud run over the
+        blocks that were louder than the toy's leftover, across pauses up to AEC_ONSET_GAP_FRAMES, and start a little before
+        the earliest; never later than the fixed pre-roll, never more than AEC_ONSET_MAX_FRAMES before the run."""
+        ring = list(pair.res_ring)
+        start = pair.run_start - config.AEC_PREROLL_FRAMES * B
+        if config.AEC_ONSET_MAX_FRAMES > 0:
+            onset, gap = pair.run_start, 0
+            for n, _, louder in reversed(ring):
+                if n >= pair.run_start:
+                    continue
+                if n < pair.run_start - config.AEC_ONSET_MAX_FRAMES * B:
+                    break
+                if louder:
+                    onset, gap = n, 0
+                else:
+                    gap += 1
+                    if gap > config.AEC_ONSET_GAP_FRAMES:
+                        break
+            start = min(start, onset - config.AEC_ONSET_LEAD_FRAMES * B)
+        return [f for n, f, _ in ring if n >= start]
 
     def _peak_lag(self, pair: Pair, n: int = 8):
         """GCC-PHAT lag of the echo in the last n mic blocks against the placed reference, (samples, score) or None."""
