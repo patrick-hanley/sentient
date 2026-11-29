@@ -230,10 +230,36 @@ three talkers = 36 moments, 72 listener recordings, one run. Raw mic and cancell
   alone, at volume 70-120. Not measured here: the toy-alone drop at volume 200, and whether the stored echo paths from before
   firmware 3.10 (different mic gain and rumble filter) slowed the first clips.
 * "Stop talking." is the hardest line (2 words, lost in 3 of 6 recordings even with cancellation).
-* Not tested: barge-in itself (does the toy stop, and how fast) with the Mac as the child; a real child's voice.
+* Barge-in itself is in the next section. Not tested: a real child's voice.
 
 <p align="center"><img src="img/aec-talkover.png" alt="Spectrograms of one moment at Dyno's microphone without and with cancellation while Sage talks and the Mac speaks a child's line" width="860"></p>
 
 Sample of that moment: [without](audio/talkover-without-cancellation.wav), [with](audio/talkover-with-cancellation.wav) (same gain on
 both; made by `tools/hearing/plot_talkover.py`). Rig and all recordings: `docs/private/hearing/talkover` (git-ignored): `run.sh`
 plays, `score.py` scores on the Jetson.
+
+## Nov 29 (2): does the toy stop when the Mac cuts in?
+
+Live, mics on, all toys at volume 200. A toy is told to say the same 12 s sentence (`/say`); the Mac speaks a child's line a few
+seconds in; the brain's log says whether a listener cut the talker, what the ears heard and whether the toys answered. 12 lines,
+talkers in rotation, plus controls where nobody speaks. One run per row. Rig: `docs/private/hearing/cutin` (`barge.sh`, `bscore.py`).
+
+| | cancellation on | cancellation off (`SENTIENT_AEC=0`) |
+|---|---|---|
+| toy stopped | 14 of 21 | 0 of 21 |
+| child's line heard word for word | 10 of 21 | 0 of 21 |
+| child's line lost entirely (toy talked to the end) | 7 of 21 | 21 of 21 |
+| toy stopped with nobody speaking | 0 of 3 | 0 of 3 |
+
+* By talker, cancellation on: Dyno stopped 7 of 7, Sage 4 of 7, Penny 3 of 7. A second, shorter run with the Mac speaking 3 s
+  later gave Dyno 3 of 3, Sage 0 of 3, Penny 0 of 3; a third (6 trials) Dyno 2 of 2, Sage 1 of 2, Penny 1 of 2. All together
+  Dyno 12 of 12, Sage 5 of 12, Penny 4 of 12. Not explained. (In the listening test above Dyno was the talker that was removed
+  worst, so being cut easily and being cancelled well are not the same thing.)
+* Speed: the log puts the cut a median 2.2 s after the Mac was told to speak, but `say` itself needs about 2 s before sound
+  comes out. Timed against the child's first sound in the listeners' own recordings (3 trials where it could be read), the cut
+  came 0.05-0.1 s after the level rose, so roughly 0.1-0.3 s after the child's first sound. Two cuts came about a second later
+  (3.2 and 3.6 s after the command) and lost the first words ("Dad is calling.").
+* With cancellation off the old loudness detector never fired: the loudest moment in a listener's mic was 1.3 to 3.1 times
+  the talker's level (median 2.4); it needs 3.0 times, held for 160 ms.
+* When the toy is not cut the child's line is not heard at all: the mics are closed to the ears while a toy talks.
+* When it is cut, the first word is sometimes clipped ("fell down. I worked on it all morning.", "Add pizza for lunch today.").
