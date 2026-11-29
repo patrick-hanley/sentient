@@ -827,7 +827,7 @@ class Director:
         """A mic has gone quiet after words (vad.Segmenter, config.EARS_EARLY_MS). If this is the mic the turn will use (the
         loudest of those hearing the words), the ears start now, so the words are ready when the pause proves to be the end."""
         stt = getattr(self, "stt", None)
-        if not config.EARS_EARLY_MS or stt is None or not stt.ok or self.paused or self._story_on() or getattr(self.hub, "talking", None):
+        if not config.EARS_EARLY_MS or stt is None or not stt.ok or self.paused or getattr(self.hub, "talking", None):
             return
         mean = lambda g: g.voiced_rms / max(1, g.voiced)
         if any(g is not seg and g.active and mean(g) > mean(seg) for g in self.segs.values()):
@@ -1715,6 +1715,7 @@ class Director:
         """While the child reads, a very short utterance counts: "The end." and "Stop!" are under half a second."""
         for s in getattr(self.segs, "values", lambda: ())():
             s.short_until = time.monotonic() + config.STORY_IDLE_S if on else 0.0
+            s.story_until = s.short_until
 
     def _story_heard(self, text, toy, tl, online):
         """One sentence of the story (or the child talking to the toys in the middle of it)."""
@@ -1752,8 +1753,17 @@ class Director:
         self._story_text.append(text)
         now = time.time()
         snd = getattr(self.voices, "sounds", None)
-        names = story.pick_all(text, set(snd.pcm) if snd else None,
-                               {n for n, t in self._story_last.items() if now - t < config.STORY_REPEAT_S}, config.STORY_CHORUS_MAX)
+        skip = {n for n, t in self._story_last.items() if now - t < config.STORY_REPEAT_S}
+        names = story.pick_all(text, set(snd.pcm) if snd else None, skip, config.STORY_CHORUS_MAX)
+        # A reader's commas cut one sentence into several turns ("Trip," / "trap," / "went the bridge": live Nov 28, with the
+        # 0.4 s end pause), and a sound's words can straddle the cut. So the pieces of the last few seconds are also read as one.
+        frags = [x for x in getattr(self, "_story_frags", []) if now - x[0] < config.STORY_JOIN_S]
+        if not names and frags:
+            names = story.pick_all(" ".join([x[1] for x in frags] + [text]), set(snd.pcm) if snd else None,
+                                   skip | {n for x in frags for n in x[2]}, config.STORY_CHORUS_MAX)
+            if names:
+                tl["flags"]["joined"] = True
+        self._story_frags = frags[-6:] + [(now, text, list(names))]
         if names and now - self._story_fast_t < config.STORY_BACKUP_AFTER_S:
             names = []    # the fast recogniser already gave this sentence its sounds: one added now would come seconds late and
                           # out of order (live Nov 21: the bray 2.5 s and the bark 6 s after "brayed, barked, mewed and crowed")

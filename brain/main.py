@@ -392,6 +392,7 @@ def main():
     ears = StoryEars(director.story_words, director._story_on)   # story mode: sounds within a second of their word
     director.ears = ears                                         # ...and the opening line, read before the model is asked
     director.stt = hear.Ears()                                   # the child's words, written down before the model is asked (brain/hear.py)
+    ears.stt = director.stt                                      # story mode writes its words down with the same ears
     director.voiceid = voiceid.VoiceID()   # who is talking, by voice print (brain/voiceid.py); off if the model is missing
     hub.on_imu = director.on_imu
     hub.on_barge = director.barge_in

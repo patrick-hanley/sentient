@@ -635,6 +635,36 @@ if __name__ == "__main__":
     unittest.main()
 
 
+class StoryEarsSttTests(unittest.TestCase):
+    """With the new ears the streaming recogniser is not fed: the turn has the words (brain/storyears.py)."""
+    def test_the_streaming_recogniser_rests_while_the_new_ears_work(self):
+        import types
+        from brain.storyears import StoryEars
+        from brain import story
+        e = StoryEars(lambda *a: None, lambda: True)
+        e.ok, e.stt = True, types.SimpleNamespace(ok=True)
+        e.feed("penny", b"")
+        self.assertEqual(e.q.qsize(), 0)
+        e.stt.ok = False
+        e.feed("penny", b"")
+        self.assertEqual(e.q.qsize(), 1)
+        for line, name in (("She went along until she met Cockilocky.", "rooster"), ("Then they met Tercular Curloye.", "turkey"),
+                           ("Goodness gracious me, said Hennypenny.", "hen")):
+            self.assertIn(name, story.pick_all(line, None, set(), 4), line)
+
+
+class StoryJoinTests(unittest.TestCase):
+    def test_a_sound_whose_words_were_cut_by_a_comma_still_plays(self):
+        d, hub, voices = director(Model([]))
+        played = []
+        d._story_play = lambda names, toy, online: played.append(list(names)) or []
+        for piece in ("Trip.", "Trap."):
+            d._story_heard(piece, "penny", {"flags": {}}, ["penny", "dyno"])
+        self.assertEqual(played, [["hooves"]])
+        d._story_heard("went the bridge.", "penny", {"flags": {}}, ["penny", "dyno"])
+        self.assertEqual(played, [["hooves"]])       # not again for the next piece
+
+
 class EarsTests(unittest.TestCase):
     """The ears (brain/hear.py) write the child's words down and the model gets text; fakes only."""
 

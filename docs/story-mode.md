@@ -18,6 +18,8 @@ Settings: `STORY_*` in `brain/config.py`. On by default (`SENTIENT_STORY_MODE=0`
 The sound is chosen in code from the child's words; the model only reports the words. Nothing is logged or stored.
 
 ## How it stays within a second
+(Before Nov 28; kept as the fallback. See "Nov 28" below.)
+
 Gemma takes 1.4 s just to write down what it heard, so a small streaming recogniser (sherpa-onnx zipformer, 20M, on the CPU)
 listens to the same microphone and hands over its words at each 0.45 s pause. The sound starts from those words; Gemma's
 transcript only adds a sound when the fast recogniser started none.
@@ -38,6 +40,33 @@ penguin is named. The table also holds the fast recogniser's spellings of nurser
 | Expected sounds played, six stories | 46 of 49 |
 | Delay after the sentence | about 0.7 s |
 | Openers that started story mode (Nov 24) | 10 of 10 |
+
+## Nov 28: story mode on the new ears
+The toys now have a recogniser that gets the words right (Parakeet, `docs/hearing.md`), so story mode takes its words from
+the turn's own transcript and the small streaming recogniser rests (`SENTIENT_STORY_EARS_STT=0` brings it back; it is also
+the fallback when the new ears are missing). While the child reads, a sentence ends after a 0.6 s pause, not 0.4 s.
+
+Six stories read by the Mac, Mac microphone, one run each, 58 sounds expected:
+
+| | Sounds played | The right sound, by the Mac's matcher | Extra sounds | Delay after the sentence (median / 9 in 10) |
+|---|---|---|---|---|
+| Streaming recogniser (as before) | 46 | 19 | 6 | 0.65 / 0.83 s |
+| New ears beside the turn (first try) | 42 | 20 | 13 | 0.60 / 0.98 s |
+| New ears, turn only, 0.4 s pause | 38 | 16 | 3 | 0.62 / 0.85 s |
+| ...and pieces of a sentence read together | 38 | 15 | 4 | 0.65 / 0.89 s |
+| **New ears, turn only, 0.6 s pause (as it runs)** | **44** | **23** | **3** | **0.85 / 0.95 s** |
+
+So: about level on sounds played, fewer stray sounds, 0.2 s slower. The words are now right (the brain's log has "She went
+along until she met Cockilocky" where the old recogniser had "khaki lockie"), but the sounds played were never limited by
+the words: the word table already held the old recogniser's misspellings. What was learned:
+- Two listeners for one sentence make two sounds, seconds apart (13 extra). One path only.
+- At a 0.4 s pause a reader's commas cut the sentence into turns ("Trip," / "trap,"), and a sound then starts in the middle of
+  the sentence, over the next words. 0.6 s keeps the sentence whole; pieces that still arrive apart are read together
+  (`STORY_JOIN_S`).
+- The check only listens in the pause after each sentence and a quiet toy (Sage) is sometimes not heard by the Mac, so a few
+  "missed" sounds were played (the brain's log shows them). Both rows have that error.
+- Still missed in the last run: a second sound for one sentence when the first is still inside its 10 s no-repeat time
+  ("pig" twice in a row), and the bears' voices.
 
 ## What went wrong on the way
 - Asking Gemma "the child is reading, do not answer" still produced three toy lines (3-5 s, thrown away). Asking for "the HEARD

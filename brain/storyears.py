@@ -4,6 +4,10 @@ with the Mac's mic, Nov 21) and stays as the backup. Runs only while story mode 
 
 Model: offline/asr/sherpa-onnx-streaming-zipformer-en-20M-2023-02-17 (k2-fsa/sherpa-onnx releases, asr-models). Missing model or
 library: the ears are simply off and story mode works as before.
+
+Nov 28: when the toys' new ears are there (brain/hear.py, Parakeet) this recogniser is not fed at all (config.STORY_EARS_STT).
+The turn has the right words 0.1-0.3 s after its 0.4 s pause, so the sound starts from the turn itself; running both made two
+sounds for one sentence, seconds apart (live, six stories). It stays as the fallback when the new ears are missing.
 """
 from __future__ import annotations
 
@@ -27,9 +31,12 @@ class StoryEars:
         self.lvl = {}      # per toy: [recent speech level, seconds of quiet so far, already flushed]
         self.q: queue.Queue = queue.Queue(maxsize=600)
         self.was_on, self.dropped, self.idle = False, 0, {}
+        self.stt = None        # brain/hear.py Ears, set by main; used when ok and config.STORY_EARS_STT
         d = config.STORY_EARS_MODEL
         try:
-            if not config.STORY_EARS or not (d / "tokens.txt").exists():
+            if not config.STORY_EARS:
+                return
+            if not (d / "tokens.txt").exists():
                 return
             import sherpa_onnx
             self.rec = sherpa_onnx.OnlineRecognizer.from_transducer(
@@ -47,7 +54,7 @@ class StoryEars:
     def feed(self, toy, pcm):
         """One mic frame (int16). Outside story mode the ears listen too (config.STORY_EARS_ALWAYS), for "I'm going to read you
         a story": that line must not depend on the big model writing down what it heard. Long quiet is skipped (step)."""
-        if not self.ok or not (config.STORY_EARS_ALWAYS or self.active()):
+        if not self.ok or self.use_stt() or not (config.STORY_EARS_ALWAYS or self.active()):
             self.was_on = False
             return
         try:
@@ -56,6 +63,9 @@ class StoryEars:
             self.dropped += 1
             if self.dropped % 250 == 1:
                 log.warning("story ears behind: %d mic frames dropped", self.dropped)
+
+    def use_stt(self) -> bool:
+        return bool(config.STORY_EARS and config.STORY_EARS_STT and getattr(self.stt, "ok", False))
 
     def _run(self):
         while True:

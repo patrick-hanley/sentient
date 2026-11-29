@@ -34,6 +34,7 @@ class Segmenter:
         self.vad = webrtcvad.Vad(config.VAD_AGGRESSIVENESS)
         self.noise = 150.0
         self.level = 0.0
+        self.story_until = 0.0    # monotonic: until then the child is reading a story (a longer pause ends a sentence)
         self.short_until = 0.0    # monotonic: until then (the child just cut a toy off) a very short utterance counts
         self.on_pause = None      # called once when the speaker pauses (config.EARS_EARLY_MS): the ears start on the words so far
         self.reset()
@@ -83,7 +84,7 @@ class Segmenter:
                     self.on_pause(self)
                 except Exception:  # noqa: BLE001 - a head start only: never in the way of the utterance itself
                     pass
-        if (self.silence * FRAME_MS >= config.END_SILENCE_MS
+        if (self.silence * FRAME_MS >= (config.STORY_END_SILENCE_MS if time.monotonic() < self.story_until else config.END_SILENCE_MS)
                 or len(self.buf) * FRAME_MS >= config.MAX_UTTER_MS):
             short = self.start_mono <= self.short_until      # began while / just after the child talked over a toy
             if self.voiced * FRAME_MS >= (config.MIN_SPEECH_BARGE_MS if short else config.MIN_SPEECH_MS):

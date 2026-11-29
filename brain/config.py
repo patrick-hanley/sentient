@@ -286,6 +286,7 @@ STORY_MODE = os.environ.get("SENTIENT_STORY_MODE", "1") == "1"
 STORY_IDLE_S = 60.0          # no reading for this long: back to normal talk
 STORY_REPEAT_S = 10.0        # the same sound is not played again within this time
 STORY_EARS = os.environ.get("SENTIENT_STORY_EARS", "1") == "1"   # the fast streaming recogniser (brain/storyears.py); off = Gemma only
+STORY_EARS_STT = os.environ.get("SENTIENT_STORY_EARS_STT", "1") == "1"   # story mode's words come from the new ears (brain/hear.py) when they are there; 0 = the streaming recogniser
 STORY_EARS_MODEL = OFFLINE / "asr/sherpa-onnx-streaming-zipformer-en-20M-2023-02-17"
 # The toys' ears (brain/hear.py): a local recogniser writes down the child's words and the language model gets them as text.
 # 1-3% of words wrong on any mic against 21-29% for Gemma's own hearing, and the first line 1 s sooner (docs/hearing.md).
@@ -317,6 +318,9 @@ CONTINUE_GAP_S = 0.25        # quiet put between the two parts
 CONTINUE_HOLD_S = 0.3        # the toy's first sound ("Hmm!") waits this long: it closes every mic, and a child who goes on is then lost
 CONTINUE_ALONE_S = 2.5       # no rest arrived after all (a noise set it off): the first part is answered on its own
 STORY_START_FAST_S = 4.0     # the fast recogniser heard "I'm going to read you a story" this long (plus the utterance) before the turn: story mode starts
+STORY_END_SILENCE_MS = 600   # while the child reads, a sentence ends after this pause, not END_SILENCE_MS: at 0.4 s a reader's commas cut
+                             # it into pieces and a sound started in the middle of the sentence (live Nov 28)
+STORY_JOIN_S = 4.0           # pieces of one sentence that arrived as separate turns within this time are also read together
 STORY_BACKUP_AFTER_S = 8.0   # Gemma's transcript adds a sound only when the fast recogniser started none in this time
 STORY_END_FAST_S = 3.0      # the fast recogniser heard "the end" this recently: the turn skips Gemma's transcription (1 s)
 STORY_CUT_AFTER_S = 1.2      # a story sound that has played this long gives way when the next sound is asked for (0.9: the crow was gone before it was heard)

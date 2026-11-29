@@ -130,7 +130,7 @@ CUES: dict[str, tuple[str, str]] = {
     "duck": (r"quack\w*", r"ducks?|ducklings?|duck[iy]e?|\w+ dadd?les?"),
     "hen": (r"cluck\w*", r"hens?|henny|hen+[iy] ?pen+[iy]|honey ?penny|chickens?"),
     "goose": (r"honk\w*", r"goose|geese|goos[ei]y?|gander|\w+ poos\w*"),      # before penguin_honk: a honk is the goose's when both exist
-    "turkey": (r"gobbl\w+(?! (?:\w+ ){0,3}up\b)", r"turkeys?|turkey ?lurk\w*|\w+ lurk(?:y|ey|ie)"),   # "gobbled it all up" is eating
+    "turkey": (r"gobbl\w+(?! (?:\w+ ){0,3}up\b)", r"turkeys?|turkey ?lurk\w*|\w+ lurk(?:y|ey|ie)|t[eu]r[ck]\w*l\w* [ck]\w+"),   # "gobbled it all up" is eating
     "goat": (r"maa+(?:ed)?", r"(?:billy |nanny )?goats?|billy (?:go|goff|gough|gruff)"),
     "hooves": (r"tr[ia]m?p tr[ia]m?p|clip ?clop\w*|clipp\w* clopp\w*|hoof ?beats?|hoo(?:fs|ves) (?:clattered|pounded|thundered)|gallop\w*|trott\w*", r""),
     "puff": (r"huff\w*|puff\w*|bl(?:ow|ew|own) (?:\w+ )?house (?:in|down)", r""),
@@ -139,7 +139,7 @@ CUES: dict[str, tuple[str, str]] = {
     "snore_big": (r"snor\w*|fast asleep|sound asleep", r""),
     "trumpet": (r"trumpet\w*|fanfare|bugles?", r"procession|parade"),
     "crowd": (r"murmur\w*|whisper\w* to (?:one )?another|all the people|the whole (?:town|city|crowd)", r"crowds?"),
-    "rooster": (r"cock a doodle doo|crowed|crowing", r"roosters?|cocks?|cockerels?|cocky|\w+ky lock\w*"),
+    "rooster": (r"cock a doodle doo|crowed|crowing", r"roosters?|cocks?|cockerels?|cocky|\w+ky lock\w*|cock\w*lock\w*"),
     "frog": (r"ribbit\w*|croak\w*", r"frogs?|toads?"),
     "wolf": (r"howl\w*", r"wolf|wolves"),
     "bee": (r"buzz\w*", r"bees?"),

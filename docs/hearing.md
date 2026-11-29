@@ -103,8 +103,7 @@ toy: `POST http://<toy>/mic?pga=0..10&vol=0..255&hpf=..&ch=0..2&sh=-4..6[&save=1
   with a child should compare `SENTIENT_EARS=1` and `0`.
 - On llama.cpp (the fine-tuned models) the first word comes at 2.2 s, not 1.9 s: the model still copies out the HEARD line first.
 - Parakeet takes about 1 GB of RAM next to Gemma (the Jetson has 2 GB to spare).
-- The small streaming recogniser still runs for story mode's fast sounds. It hears little; story mode is the next thing to
-  move to the new ears.
+- Story mode uses the new ears too since Nov 28 (`docs/story-mode.md`): about level on sounds played, 0.2 s slower.
 
 ## Install
 ```
