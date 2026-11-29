@@ -295,9 +295,21 @@ def default_scene(sc: dict, toys: list[str]) -> str:
     return CAMERAS[mode] or " ".join(f"{NAMES[x]} sees nothing in particular." for x in toys)
 
 
-def user_text(t: dict, toys: list[str], sc: dict | None = None, prev: dict | None = None, audio: bool = False) -> str:
+NO_HEARD = "Reply with the toy lines only: no HEARD line."     # brain/director.py, when the toys' ears wrote the words down
+
+
+def text_scene(sc: dict) -> bool:
+    """Can this scene be written the way the brain asks since Nov 28 (docs/hearing.md)? The ears write the child's words down,
+    the model gets them as text and answers with the toy lines only. Camera and I spy turns keep the older form: with a
+    transcript the brain's rules decide about looking before the model is asked."""
+    return not any(t["type"] in ("nocam", "ispy") or t.get("look") for t in sc["turns"])
+
+
+def user_text(t: dict, toys: list[str], sc: dict | None = None, prev: dict | None = None, audio: bool = False,
+              text: bool = False) -> str:
     """The user turn as the brain writes it. audio=True: the child's words are not in the text (an earlier spoken turn in the
-    brain's history; the words are only in the reply's HEARD line)."""
+    brain's history; the words are only in the reply's HEARD line). text=True: the words came from the ears, and no HEARD line
+    is asked for."""
     here = ", ".join(NAMES[x] for x in toys)
     scene = t.get("scene") or default_scene(sc or {}, toys)
     out = f"[TOYS HERE] {here} (only these toys may speak)\n[SCENE] {scene}\n"
@@ -305,7 +317,7 @@ def user_text(t: dict, toys: list[str], sc: dict | None = None, prev: dict | Non
         return out + f"[EVENT] {t['event']}"
     if t["type"] == "nocam":
         return camera.look_prompt(NAMES[t["toy"]], "", False, None)
-    said = AUDIO_TURN if audio else f"The child said: \"{t['said'].strip()}\"\nReply."
+    said = AUDIO_TURN if audio else f"The child said: \"{t['said'].strip()}\"\n" + (NO_HEARD if text else "Reply.")
     if t["type"] == "ispy":
         who = NAMES[t["heard_by"]]
         block = camera.ispy_prompt(who, "", t.get("picture", True), None, t.get("secret"), t.get("seen"))
@@ -321,18 +333,29 @@ def heard_text(t: dict, prev: dict | None = None) -> str:
     return (prev or {}).get("said", "-").strip() if t["type"] == "nocam" else t["said"].strip()
 
 
-def target_text(t: dict, prev: dict | None = None) -> str:
+def target_text(t: dict, prev: dict | None = None, text: bool = False) -> str:
+    if text and t["type"] == "child":
+        return "\n".join(f"{NAMES[w]}: {x.strip()}" for w, x in t["reply"])
     if t.get("look"):
         return f"HEARD: {heard_text(t)}\n{camera.LOOK_WORD}"
     return "\n".join([f"HEARD: {heard_text(t, prev)}"] + [f"{NAMES[w]}: {x.strip()}" for w, x in t["reply"]])
 
 
-def render(sc: dict, system: str | None = None, audio_history: float = 0.0) -> dict:
+def render(sc: dict, system: str | None = None, audio_history: float = 0.0, text: bool = False) -> dict:
     """audio_history: that share of scenes get their first turns written the way the brain's history really holds a spoken turn
-    (no child words in the user text) and marked "train": false: the model learns to answer with such a history behind it."""
+    (no child words in the user text) and marked "train": false: the model learns to answer with such a history behind it.
+    text=True (round 10): the brain's form with the new ears. The child's words are in every user turn, the reply has no HEARD
+    line, and a stop turn is left out: the brain's stop rule answers it and the model is never asked."""
     msgs = [{"role": "system", "content": system or system_for(sc)}]
     toys = sc.get("toys") or TOYS
     rnd = random.Random(sc["id"])
+    if text:
+        assert text_scene(sc), sc["id"]
+        turns = [t for t in sc["turns"] if not (t["type"] == "child" and not t["reply"])]
+        for k, t in enumerate(turns):
+            msgs += [{"role": "user", "content": user_text(t, toys, sc, turns[k - 1] if k else None, text=True)},
+                     {"role": "assistant", "content": target_text(t, turns[k - 1] if k else None, text=True)}]
+        return {"id": sc["id"], "scenario": sc["scenario"], "messages": msgs}
     cut = rnd.randint(1, len(sc["turns"]) - 1) if rnd.random() < audio_history else 0
     for k, t in enumerate(sc["turns"]):
         prev = sc["turns"][k - 1] if k else None

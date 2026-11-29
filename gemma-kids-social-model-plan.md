@@ -513,6 +513,27 @@ Round 9 spoken to again through the new ears (Nov 28 afternoon, same 38 lines, `
 Verdict: hearing is no longer what holds round 9 back. What is left is the model's own: the wrong spelling answer, the cold
 "shelf" and "pumpkin" lines, and a first word that is still 0.3 s behind the stock model on LiteRT (2.2 s against 1.9 s). Not the default yet.
 
+## 3l. Round 10: prepared, not yet trained (Nov 28)
+
+What round 9 still got wrong when spoken to through the new ears is the model's own, so round 10 is 120 new scenes
+(`data/round10-[a-c].jsonl`, brief in `tools/finetune/WRITING.md`, "Round 10"):
+- **a, warm and not a fact about toys**: "do you love me?", "did you miss me?", "do you think about me?", promises, and the
+  statements "You're my best friend, Penny." / "I love you, Dyno." (live: "A pumpkin cannot love.", "I am on the shelf.").
+- **b, school answers exactly right, and a worry about tomorrow** (live: "Cat has a long E.", "Tell your teacher how it goes
+  tomorrow.").
+- **c, answer this line, and people come first** (live: "The party is over, but I like our chats." to "Did you miss me?"; a toy
+  ranked above people 7 times on the live-failure scenes).
+
+The form changes too. Since the toys have their own ears the brain gives the model the child's words as text and asks for
+"the toy lines only: no HEARD line", which round 9 was never trained on (it copies the HEARD line out first: 0.3 s). In the
+round 10 mix (`make_train10.py`: 866 scenes, from the round 9 adapter) 80% of the scenes with no camera turn are in that form;
+the others and all camera scenes keep the HEARD line, for when the ears are off. `eval_rules.py --text` scores in the new form,
+and `/data/ft/r10_run.sh` scores round 10 and round 9 with it.
+
+First training try, Nov 28 21:12, Colab T4: held-out loss 1.247 before, 1.207 at half an epoch; on the 15 new held-out scenes
+1.178 to 0.979. Colab then took the GPU away (usage limit, the day after round 9's two hours) and the half-epoch adapter went
+with the runtime. Nothing to score yet.
+
 ## 4. Data plan
 
 ### 4.1 Sources

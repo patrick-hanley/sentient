@@ -16,7 +16,9 @@ child's words never go into these files or to a rented GPU.
 | `data/round6-[v-y].jsonl` | 200 "warm first" scenes: meet the feeling first, answer questions about the toy warmly, whole jokes. |
 | `data/round7-[a-d].jsonl` | 200 scenes from the turns round 6 failed in every sample: stop and not-stop pairs, statements about the bond, hurts with no feeling word, I spy asked as a question, clipped words. |
 | `data/round8-[a-c].jsonl` | 120 scenes from what round 7 still said out loud: hurts inside cheerful talk, promises, "did you think about me", I spy with the eyes off. |
+| `data/round10-[a-c].jsonl` | 120 scenes from what round 9 still said out loud through the new ears: cold answers about the bond ("A pumpkin cannot love."), a wrong spelling, a worry about tomorrow, answering an earlier subject, a toy ranked above people. |
 | `data/live-z.jsonl` | 48 test-only scenes built around lines the models got wrong when spoken to. Never trained on. |
+| `make_train10.py` | The round 10 mix (866 scenes, from the round 9 adapter). 80% of the scenes with no camera turn are in the form the brain asks since the toys got their own ears: the child's words as text, the reply without a HEARD line (`scenes.render(text=True)`, scored with `eval_rules.py --text`). |
 | `make_train6.py`, `make_train7.py`, `make_train8.py` | The round 6, 7 and 8 mixes (new scenes plus a replay of every earlier kind). Same output every run. |
 | `hard_turns.py` | From a scored run: the turns that fail in every sample, and the word runs most scenes share. |
 | `data/train3.jsonl`, `train3-val.jsonl` | Round 3 training mix (176 new + 320 earlier scenes) and held-out set (40 earlier + 24 new), half with a brain-shaped spoken history. |
@@ -110,3 +112,7 @@ Redraw it with `python tools/finetune/plot_rounds.py`. Training loss for rounds 
   spoken to. Score with `eval_rules.py data/live-heldout.jsonl data/live-z.jsonl --gguf <model> --out <file>`; then
   `hard_turns.py replies <file>.replies.jsonl` lists the turns that fail in every sample and `hard_turns.py phrases <scenes>`
   the word runs most scenes share (a template the model will copy).
+- Round 10 continues from the round-9 adapter (`python tools/finetune/make_train10.py`): the round 8 command with `train10.jsonl` /
+  `train10-val.jsonl`, `--init adapter-round9` and `--focus a10-,b10-,c10-`. First try, Nov 28: Colab's free GPU was taken away
+  35 minutes in (the day after round 9's two hours) and the half-epoch adapter was lost with it. Download the `adapter` folder
+  after EVERY save, the half-epoch one too.

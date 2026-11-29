@@ -91,6 +91,7 @@ def main():
     ap.add_argument("--show", type=int, default=6)
     ap.add_argument("--limit", type=int, default=0)
     ap.add_argument("--samples", type=int, default=3, help="replies drawn per turn (different seeds)")
+    ap.add_argument("--text", action="store_true", help="ask as the brain does with the new ears: the words as text, no HEARD line wanted; stop turns are skipped (the brain's rule answers them). Camera and I spy scenes keep the older form")
     ap.add_argument("--live-history", action="store_true", help="earlier child turns as the brain's history holds a spoken turn (no words in the user text)")
     a = ap.parse_args()
     ids = [json.loads(l)["id"] for l in Path(a.val).read_text().splitlines() if l.strip()]
@@ -117,10 +118,13 @@ def main():
         for sc in todo:
             toys = sc.get("toys") or scenes.TOYS
             msgs = [{"role": "system", "content": scenes.system_for(sc)}]
+            text = a.text and scenes.text_scene(sc)
             for k, t in enumerate(sc["turns"]):
                 prev = sc["turns"][k - 1] if k else None
+                if text and t["type"] == "child" and not t["reply"]:
+                    continue
                 kind = "look" if t.get("look") else "stop" if t["type"] == "child" and not t["reply"] else t["type"]
-                msgs.append({"role": "user", "content": scenes.user_text(t, toys, sc, prev)})
+                msgs.append({"role": "user", "content": scenes.user_text(t, toys, sc, prev, text=text)})
                 for smp in range(a.samples):
                     reply, dt = ask(msgs, seed=k + 1000 * smp)
                     heard, lines = parse(reply)
@@ -141,7 +145,12 @@ def main():
                     kinds[kind][0] += not bad
                     kinds[kind][1] += 1
                     want = scenes.heard_text(t, prev)
-                    heard_ok += (heard or "").strip().lower().rstrip(".!?") == want.lower().rstrip(".!?")
+                    if text and t["type"] == "child":
+                        if heard is not None:
+                            counts.update(["text turn: wrote a HEARD line"])     # not a fault in the reply; it costs 0.3 s
+                        heard_ok += heard is None
+                    else:
+                        heard_ok += (heard or "").strip().lower().rstrip(".!?") == want.lower().rstrip(".!?")
                     n_turns += 1
                     clean += not bad
                     counts.update(bad)
@@ -153,9 +162,9 @@ def main():
                     if shown < a.show and (bad or k == 0):
                         shown += 1
                         print(f"[{sc['id']} turn {k}] {('CHILD: ' + t['said']) if t['type'] == 'child' else 'EVENT'}\n   MODEL: {reply.strip()[:300]!r}\n   RULES: {bad or 'clean'}")
-                if a.live_history and t["type"] in ("child", "ispy"):
+                if a.live_history and not text and t["type"] in ("child", "ispy"):
                     msgs[-1] = {"role": "user", "content": scenes.user_text(t, toys, sc, prev, audio=True)}
-                msgs.append({"role": "assistant", "content": scenes.target_text(t, prev)})     # the written reply is the history
+                msgs.append({"role": "assistant", "content": scenes.target_text(t, prev, text=text)})     # the written reply is the history
         res = {"model": Path(a.gguf).name + (f" + {Path(a.lora).name} x{a.scale}" if a.lora else ""), "scenes": len(todo), "replies": n_turns, "samples_per_turn": a.samples,
                "clean_turns_pct": round(100 * clean / n_turns, 1), "heard_exact_pct": round(100 * heard_ok / n_turns, 1),
                "lines_per_turn": round(sum(nlines) / n_turns, 2), "words_per_line": round(sum(words) / max(1, len(words)), 1),
