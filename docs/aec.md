@@ -311,7 +311,20 @@ Live again with 1 and 2 fixed, same rig, one run each:
 Replay of the 72 dumps with both fixes: Dyno 12 of 12, Sage 12 of 12, Penny 8 of 12, and no cut before the child spoke at the
 four listening pairs that had one before (two clips at Penny > Dyno still had one).
 
-* Not done: lowering the 250 floor (`AEC_MIN_RMS`). In the replay 190 changes nothing for Penny (8 of 12) and 150 gives
-  11 of 12 but three clips with a cut before the child spoke. It needs a live false-stop count first, and a real child at
-  a real distance may be louder at those mics than the Mac was.
+* The 250 floor, tried live at 150 (`SENTIENT_AEC_MIN_RMS=150`, same day, same layout, one run per cell; rig `ctl.sh`, 30 toy
+  lines of 12 s with nobody speaking, and the cut-in rig again):
+
+  | | floor 250 | floor 150 |
+  |---|---|---|
+  | toy stopped with nobody speaking, 30 toy lines | 0 | 0 |
+  | toy stopped before the child spoke, cut-in rig (21 lines + 3 controls) | 0 | 1 |
+  | toy stopped when the child spoke | 18 of 21 | 19 of 21 |
+  | Dyno / Sage / Penny talking | 7 / 7 / 4 of 7 | 6 / 7 / 6 of 7 |
+  | child's line heard word for word | 13 of 21 | 9 of 21 |
+  | child's words wrong | 23% | 25% |
+  | child's line lost entirely | 3 | 1 |
+
+  Penny is stopped more often, but none of her seven lines was heard word for word: the cut comes from a quiet mic and the
+  first words are missing ("Secret from my mom?", "Two kids came to my party."). One false stop in 54 toy lines (Dyno, a
+  second into his line), against none in 54 at 250. The default stays 250.
 * Not tested: volumes other than 200 live; the clipping level between 100 and 150.
