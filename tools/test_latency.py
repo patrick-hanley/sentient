@@ -643,6 +643,31 @@ class InputTests(unittest.TestCase):
         self.assertIs(arbitrate(own, queue.Queue(), expected_toys=["dyno", "sage", "penny"], cut=("penny", "sage")), own)
         self.assertLess(time.monotonic() - t, config.ARBITRATE_CUT_S + 0.2)
 
+    def test_a_mic_still_inside_the_words_is_waited_for(self):
+        quiet, loud = self.utterance("sage", 190), self.utterance("penny", 500)
+        q, active = queue.Queue(), {"penny"}
+        threading.Timer(0.25, lambda: (active.clear(), q.put(loud))).start()
+        self.assertIs(arbitrate(quiet, q, expected_toys=["dyno", "sage", "penny"], pending=lambda: set(active)), loud)
+        t = time.monotonic()   # nobody else in the words: no wait beyond ARBITRATE_S
+        self.assertIs(arbitrate(quiet, queue.Queue(), expected_toys=["dyno", "sage", "penny"], pending=set), quiet)
+        self.assertLess(time.monotonic() - t, config.ARBITRATE_S + 0.1)
+
+    def test_a_name_before_a_comma_is_kept_with_the_rest_of_the_line(self):
+        out = queue.Queue()
+        seg = Segmenter("penny", out)
+        seg.vad = types.SimpleNamespace(is_speech=lambda pcm, _: np.frombuffer(pcm, np.int16).any())
+        for n, loud in ((15, True), (30, False), (60, True), (30, False)):   # "Penny," 0.3 s, 0.6 s pause, the rest 1.2 s
+            for _ in range(n):
+                seg.feed(np.full(320, 4000 if loud else 0, np.int16))
+        u = out.get_nowait()
+        self.assertTrue(out.empty())
+        self.assertGreaterEqual(len(u.pcm), int(1.5 * config.SAMPLE_RATE))
+        for _ in range(15):          # a lone blip under the minimum is still dropped once the hold is over
+            seg.feed(np.full(320, 4000, np.int16))
+        for _ in range(config.SHORT_HOLD_MS // 20 + 5):
+            seg.feed(np.zeros(320, np.int16))
+        self.assertTrue(out.empty())
+
     def test_endpoint_profiles_and_host_frame_timestamps(self):
         for profile, end_ms in (("responsive",400), ("patient",700)):
             config.apply_latency_profile(profile)

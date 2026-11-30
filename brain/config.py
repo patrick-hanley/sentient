@@ -138,6 +138,7 @@ START_FRAMES = 6             # voiced frames out of last 10 to open an utterance
 VAD_PREROLL_FRAMES = 50      # audio kept before the onset (1 s): a soft first word ("Dyno,") must not be cut
 END_SILENCE_MS = 400
 MIN_SPEECH_MS = 500
+SHORT_HOLD_MS = int(os.environ.get("SENTIENT_SHORT_HOLD_MS", "1000"))   # speech under the minimum waits this long for more (a name before a comma)
 SYNC_WINDOW_S = 180.0        # clock offset of each toy: estimated from the pings of the last 3 minutes (follows crystal drift)
 MIN_SPEECH_BARGE_MS = 200    # right after the child talks over a toy: a bare "Stop!" (under half a second) must still be heard
 BARGE_SHORT_S = 4.0          # ...for this long after the cut
@@ -196,6 +197,7 @@ AEC_PATHS_MAX_AGE_H = 168     # a stored path older than this (toys moved, a new
 AEC_STOP_LATENCY_S = 0.04    # STOP is sent -> speaker silent (the clip's reference is cut then)
 MIC_TAIL_S = 0.4             # mics stay muted this long after any toy stops talking
 ARBITRATE_S = 0.12           # upper bound; stop sooner when all online mics have reported
+ARBITRATE_PENDING_S = float(os.environ.get("SENTIENT_ARBITRATE_PENDING_S", "0.6"))   # wait for mics still inside the words (vad.arbitrate)
 ARBITRATE_CUT_S = float(os.environ.get("SENTIENT_ARBITRATE_CUT_S", "0.6"))   # after a cut-in: wait this long for the copy from the mic that made the cut
 ARBITRATE_SHORT_S = 0.4      # a mic's copy this much shorter than the longest is missing part of the line: not picked, however loud
 

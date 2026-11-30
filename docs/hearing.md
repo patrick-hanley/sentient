@@ -148,3 +148,31 @@ Without the folder the brain logs "ears off" and Gemma hears the audio as before
 3. On the Jetson, brain stopped: `asr_eval.py v out.json parakeet raw_penny raw_dyno raw_sage` (any recogniser unpacked under
    `ASR_DIR`), `hear_eval.py gemma v out.json A_penny_peak` for Gemma's own hearing, `lag.py` for the model's start time.
 4. Reply lag by stage from a live run: `latsum.py` on the brain's `latency:` log lines.
+
+## A toy's name before a comma, and the slower mics (Nov 30)
+
+"Penny, how do you spell friend?" was answered by Sage three times out of three, and "Dyno, how do you spell friend?" got two
+answers. The brain log (`vad: copies`, added for this) showed two faults that touch every line that starts with a name:
+
+- **The name was thrown away.** `say` pauses at the comma. "Penny," alone is 0.2-0.5 s of speech, under the 0.5 s minimum
+  (`MIN_SPEECH_MS`), so every mic dropped it and the line reached the ears as "How do you spell friend?". Speech under the
+  minimum now waits `SHORT_HOLD_MS` (1 s) for more before it is dropped (`vad.Segmenter`).
+- **The quietest mic answered alone.** Sage's mic ends a line first; the louder mics hear the room a little longer and
+  reported after the 0.12 s arbitration window. Their copies were lost, or answered again as a second turn. `vad.arbitrate`
+  now waits up to `ARBITRATE_PENDING_S` (0.6 s) for mics whose segment is still inside the words.
+
+| Live, Mac as the child, round 10 | Before | After |
+|---|---|---|
+| Lines starting with a name heard with the name (7 lines) | 3 of 7 | 7 of 7 |
+| Named toy answered | 3 of 7 | 7 of 7 |
+| All three mics' copies in the choice | 1 of 7 lines | 7 of 7 (waited 0.01-0.17 s, 0.6 s twice) |
+| 38-line set: lines answered | 38 | 38 |
+| 38-line set: median lag (brain log) | 2.2 s | 1.5 s (not explained yet: the changes add wait, never remove it) |
+
+"Joke" heard as "junk": the same live clip gives either word depending on how much quiet comes before it. Hotwords
+(sherpa-onnx, token form, modified beam search) did not move it. In a request ("tell me a junk", "any junks?") "junk" now
+counts as "joke" (`jokes._JUNK`); "junk food" does not.
+
+Open: once in the 38 lines, Dyno's mic took Penny's own reply (1278 rms) for a child cutting in, and "Fashion." was answered
+as a new line (a false cut-in). The Mac mic could not be opened in this session (PortAudio -9986), so these runs used the
+brain's log only.

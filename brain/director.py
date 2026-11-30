@@ -725,7 +725,9 @@ class Director:
                     c = None             # too late to be the line that cut the toy
             else:
                 c = None
-            u = arbitrate(u, self.utter_q, expected_toys=self.hub.online(), cut=c[:2] if c else None)
+            end = u.end
+            u = arbitrate(u, self.utter_q, expected_toys=self.hub.online(), cut=c[:2] if c else None,
+                          pending=lambda: {t for t, s in self.segs.items() if getattr(s, "active", False) and getattr(s, "start", end) < end})
             if self._story_on() and self._story_echo(u):
                 continue
             self._barge_t = 0.0   # the interrupting words are being answered now

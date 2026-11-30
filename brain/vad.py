@@ -85,10 +85,15 @@ class Segmenter:
                     self.on_pause(self)
                 except Exception:  # noqa: BLE001 - a head start only: never in the way of the utterance itself
                     pass
-        if (self.silence * FRAME_MS >= (config.STORY_END_SILENCE_MS if time.monotonic() < self.story_until else config.END_SILENCE_MS)
+        short = self.start_mono <= self.short_until          # began while / just after the child talked over a toy
+        enough = self.voiced * FRAME_MS >= (config.MIN_SPEECH_BARGE_MS if short else config.MIN_SPEECH_MS)
+        quiet_ms = self.silence * FRAME_MS
+        # too little speech for a line yet: a toy's name before a comma ("Penny, how do you spell friend?") is under the minimum
+        # on its own and was thrown away on every mic, so no toy was ever named (live Nov 30). It waits SHORT_HOLD_MS for the rest.
+        if ((quiet_ms >= (config.STORY_END_SILENCE_MS if time.monotonic() < self.story_until else config.END_SILENCE_MS)
+                and (enough or quiet_ms >= config.SHORT_HOLD_MS))
                 or len(self.buf) * FRAME_MS >= config.MAX_UTTER_MS):
-            short = self.start_mono <= self.short_until      # began while / just after the child talked over a toy
-            if self.voiced * FRAME_MS >= (config.MIN_SPEECH_BARGE_MS if short else config.MIN_SPEECH_MS):
+            if enough:
                 pcm_all = np.concatenate(self.buf[: len(self.buf) - max(0, self.silence - 10)])
                 self.out.put(Utterance(self.toy, self.start, time.time(), pcm_all,
                                        self.voiced_rms / max(1, self.voiced),
@@ -99,14 +104,18 @@ class Segmenter:
 log = logging.getLogger("vad")
 
 
-def arbitrate(first: Utterance, q: "queue.Queue[Utterance]", expected_toys=None, cut=None) -> Utterance:
+def arbitrate(first: Utterance, q: "queue.Queue[Utterance]", expected_toys=None, cut=None, pending=None) -> Utterance:
     """The same voice reaches every toy's mic: keep the loudest copy that holds the whole line. A mic that opened late (the
     talking toy's own after a cut-in, or one the cut-in could not hand the start of the line to) has only the end of it and is
     often the loudest: a copy more than ARBITRATE_SHORT_S shorter than the longest is left out.
 
     cut = (cutter, talker) when the child has just talked over a toy. The mic that made the cut was handed the line from its
     first sound, the talker's own mic only opened when it stopped: the wait is then up to ARBITRATE_CUT_S for the cutter's copy,
-    and the talker's copy is picked only when there is no other."""
+    and the talker's copy is picked only when there is no other.
+
+    pending() = the toys whose mics are still inside these words. The quietest mic ends a line first (its floor is closest to
+    the voice); the louder ones hear the room a little longer, and their copies were left out after ARBITRATE_S and answered
+    again as a second turn (live Nov 30). They are waited for up to ARBITRATE_PENDING_S."""
     copies = [first]
     expected = set(expected_toys) if expected_toys is not None else None
     seen = {first.toy}
@@ -114,12 +123,16 @@ def arbitrate(first: Utterance, q: "queue.Queue[Utterance]", expected_toys=None,
     t0 = time.monotonic()
     while True:
         waiting = cutter is not None and cutter not in seen
-        left = t0 + (max(config.ARBITRATE_S, config.ARBITRATE_CUT_S) if waiting else config.ARBITRATE_S) - time.monotonic()
+        late = bool(pending) and bool((set(pending()) & (expected if expected is not None else set(pending()))) - seen)
+        wait = max(config.ARBITRATE_S, config.ARBITRATE_CUT_S if waiting else 0.0, config.ARBITRATE_PENDING_S if late else 0.0)
+        left = t0 + wait - time.monotonic()
         if left <= 0 or (expected is not None and expected <= seen):
             break
         try:
-            u = q.get(timeout=left)
+            u = q.get(timeout=min(left, 0.05) if late else left)
         except queue.Empty:
+            if late:
+                continue
             break
         if u.start < first.end + 1.0 and u.end > first.start - 1.0:   # overlapping speech
             seen.add(u.toy)
@@ -127,6 +140,9 @@ def arbitrate(first: Utterance, q: "queue.Queue[Utterance]", expected_toys=None,
         else:
             q.put(u)   # a genuinely separate utterance: leave it for the next turn
             break
+    if not cut and len(copies) > 1:
+        log.info("copies: %s (waited %.2fs)", ", ".join(f"{u.toy} {len(u.pcm) / config.SAMPLE_RATE:.1f}s rms={u.rms:.0f}" for u in copies),
+                 time.monotonic() - t0)
     if cut:
         log.info("cut-in copies: %s (cut by %s over %s, waited %.2fs)", ", ".join(
             f"{u.toy} {len(u.pcm) / config.SAMPLE_RATE:.1f}s rms={u.rms:.0f}" for u in copies), cutter, talker, time.monotonic() - t0)
