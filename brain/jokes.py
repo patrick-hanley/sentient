@@ -61,8 +61,14 @@ _NOT = re.compile(r"\b(?:was|is|its|that s|thats|not|no|just|only) (?:a |my |the
 _AGAIN = re.compile(r"^(?:\w+ )?(?:another|another one|one more|again|more|do another|tell another)(?: one| please)?$")
 
 
+# The ears write "joke" as "junk" now and then ("Penny, tell me a junk.", live Nov 28 and Nov 30; the same clip gives either
+# word depending on the quiet before it). Only where a joke is asked for: "junk food" stays junk.
+_JUNK = re.compile(r"\b(a|any|another|one more|more|funny|good|silly|new|different|your|some) junk(s)?\b(?! food)|\bjunk(s)?$")
+
+
 def _norm(text: str) -> str:
-    return " ".join(re.sub(r"[^a-z0-9 ]", " ", (text or "").lower().replace("'", " ")).split())
+    t = " ".join(re.sub(r"[^a-z0-9 ]", " ", (text or "").lower().replace("'", " ")).split())
+    return _JUNK.sub(lambda m: (m.group(1) + " joke" + (m.group(2) or "")) if m.group(1) else "joke" + (m.group(3) or ""), t)
 
 
 def wants(text: str, just_told: bool = False) -> bool:

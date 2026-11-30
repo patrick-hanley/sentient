@@ -490,6 +490,8 @@ class JokeTests(unittest.TestCase):
         yes = ["Penny, tell me a joke.", "Do you know any jokes?", "Another joke!", "joke please", "Dyno, a joke about dinosaurs", "Make me laugh"]
         no = ["That was a joke.", "I'm just joking", "I know a joke", "Can I tell you a joke?", "No more jokes", "What is a volcano?"]
         self.assertEqual(([t for t in yes if not jokes.wants(t)], [t for t in no if jokes.wants(t)]), ([], []))
+        self.assertEqual([t for t in ("Penny, tell me a junk.", "Do you know any junks?", "Dyno, tell me another junk") if not jokes.wants(t)], [])
+        self.assertEqual([t for t in ("Tell me about junk food.", "I threw out the junk.", "My room is full of junk") if jokes.wants(t)], [])
         self.assertTrue(jokes.wants("Another one!", just_told=True))
         self.assertFalse(jokes.wants("Another one!"))
 
