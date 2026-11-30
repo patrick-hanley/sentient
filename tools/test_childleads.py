@@ -10,7 +10,7 @@ from unittest.mock import patch
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 sys.path.insert(0, str(Path(__file__).resolve().parent.parent))
-from brain import camera, canned, config, jokes  # noqa: E402
+from brain import camera, canned, config, jokes, spelling  # noqa: E402
 from brain.director import system_prompt  # noqa: E402
 from test_vision import FakeHub, ISpyModel, Model, SpokenVoices, utt  # noqa: E402
 from brain.director import Director  # noqa: E402
@@ -451,6 +451,35 @@ class HeardGuardTests(unittest.TestCase):
         self.assertIs(d._continued(rest), rest)
 
 
+class SpellingTests(unittest.TestCase):
+    def setUp(self):
+        spelling._words = {"cat", "because", "elephant", "friend", "their"}
+
+    def tearDown(self):
+        spelling._words = None
+
+    def test_which_word_the_child_wants_spelled(self):
+        yes = {"Penny, how do you spell cat?": "cat", "How do you spell the word because?": "because", "Spell elephant.": "elephant",
+               "Sage, spell friend please": "friend", "Can you spell cat for me?": "cat", "How is their spelled?": "their",
+               "What's the spelling of because?": "because", "Dyno, how do I spell elephant": "elephant", "How do you spell cat, Penny?": "cat"}
+        no = ["I can spell cat.", "How do you spell it?", "Spell my name.", "Can you spell a hard word?", "How do you spell zyx?",
+              "I had a spelling test today.", "How do you spell cat and what do they eat?", "Let's play a spelling game."]
+        self.assertEqual(({t: spelling.asked(t) for t in yes}, [t for t in no if spelling.asked(t)]), (yes, []))
+
+    def test_the_word_its_letters_and_the_word_again(self):
+        self.assertEqual(spelling.line("because"), "Because. B-E-C-A-U-S-E. Because.")
+
+    def test_the_toy_that_was_asked_spells_from_the_childs_words_not_the_models(self):
+        model = Model(["HEARD: Penny, how do you spell friend?\nPENNY: F-R-E-I-N-D.\nDYNO: Roar!"])
+        d, hub, voices = director(model)
+        d._turn(utt=utt("dyno"))
+        self.assertEqual(voices.said, [("penny", "Friend. F-R-I-E-N-D. Friend.")])
+
+    def test_with_no_word_list_every_word_counts(self):
+        spelling._words = set()
+        self.assertEqual(spelling.asked("How do you spell zyx?"), "zyx")
+
+
 class JokeTests(unittest.TestCase):
     def setUp(self):
         p = patch.object(config, "PLAY_FILLERS", False)
@@ -700,6 +729,13 @@ class EarsTests(unittest.TestCase):
         d, model, voices = self.turn(["PENNY: Chatter."], "Penny, tell me a joke.")
         self.assertEqual(model.calls, [])
         self.assertEqual(len(voices.said), 1)
+
+    def test_a_word_to_spell_needs_no_model(self):
+        spelling._words = {"cat", "because"}
+        d, model, voices = self.turn(["PENNY: C-A-T. Three little letters, and a purr!"], "Penny, how do you spell cat?")
+        self.assertEqual((voices.said, model.calls), ([("penny", "Cat. C-A-T. Cat.")], []))
+        d, model, voices = self.turn(["SAGE: Zyx. Z-Y-X. Zyx."], "How do you spell zyx?")     # not in the word list: the model answers
+        self.assertEqual((" ".join(x for _, x in voices.said), len(model.calls)), ("Zyx. Z-Y-X. Zyx.", 1))
 
     def test_a_toy_name_in_angle_brackets_is_still_that_toys_line(self):
         d, model, voices = self.turn(["<DYNO>: Dinosaurs ate plants.\n<SAGE>: Some hunted."], "What do dinosaurs eat?")

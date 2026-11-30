@@ -17,7 +17,7 @@ import wave
 import numpy as np
 
 from . import voiceid
-from . import camera, canned, config, convlog, curriculum, curriculum_picks, debugrec, factcheck, jokes, nonspeech, scripted, story, toytalk, warm
+from . import camera, canned, config, convlog, curriculum, curriculum_picks, debugrec, factcheck, jokes, nonspeech, scripted, spelling, story, toytalk, warm
 from .choreo import plan_order
 from .vad import arbitrate, normalize
 from .latency import HostSampler, TurnLog, TurnTrace
@@ -44,6 +44,8 @@ def system_prompt() -> str:
                   'completely sure of; work every sum out before saying it. If unsure, a toy asks a question or says "Let\'s find out together!" '
                   'instead of guessing.' if config.STRICT_FACTS_PROMPT else
                   "- Facts, arithmetic and spellings must be accurate and right for 2nd to 5th grade. If unsure, say so and explore together.")
+    facts_rule += (' When a toy is asked to spell a word, it says the word, then its letters, then the word again, and nothing else: '
+                   '"Cat. C-A-T. Cat."')
     look_rule = camera.prompt_rule()   # camera policy: off / one picture when the child asks / continuous
     format_rule = ("Reply ONLY in this exact format and nothing else. The HEARD line comes FIRST, then the toy lines:\n"
                    "HEARD: <the child's words, or - if there are none>\n<TOY NAME>: <exactly what that toy says out loud>"
@@ -1235,6 +1237,11 @@ class Director:
                         at = at if at in parser.online else (toy if toy in parser.online else sorted(parser.online)[0])
                         tl["ack"], tl["ack_line"], tl["flags"]["joke"] = at, self._jokes.next(at), True
                         self._joke_t, parser.closed = time.time(), True
+                    elif config.SPELL_BANK and spelling.asked(ears_text):
+                        at = camera.addressed(ears_text)
+                        at = at if at in parser.online else (toy if toy in parser.online else sorted(parser.online)[0])
+                        tl["ack"], tl["ack_line"], tl["flags"]["spell"] = at, spelling.line(spelling.asked(ears_text)), True
+                        parser.closed = True
                 return verdict
 
             def line_ready(who, text):
@@ -1242,8 +1249,8 @@ class Director:
                     return
                 if utt and not story_on and (gate(parser.heard_text if parser.heard_text not in (None, "-") else "") != "ok" or tl.get("mute")):
                     return
-                if tl.get("ack") and (tl["flags"].get("stop") or tl["flags"].get("joke")) and (who, text) != (tl["ack"], tl.get("ack_line")):
-                    return                       # stop / a joke from the list was decided from the recogniser's words: no model line
+                if tl.get("ack") and (tl["flags"].get("stop") or tl["flags"].get("joke") or tl["flags"].get("spell")) and (who, text) != (tl["ack"], tl.get("ack_line")):
+                    return                       # stop / a joke from the list / a spelling was decided from the child's words: no model line
                 if tl.get("story"):   # the child is reading: whatever the model wrote is not spoken (a lone sound tag may be used)
                     tl.setdefault("story_lines", []).append(text)
                     return
@@ -1305,6 +1312,12 @@ class Director:
                         at = at if at in parser.online else (toy if toy in parser.online else sorted(parser.online)[0])
                         tl["ack"], tl["ack_line"], tl["flags"]["joke"] = at, self._jokes.next(at), True
                         self._joke_t = time.time()
+                        parser.closed, parser.count = True, 1
+                    elif config.SPELL_BANK and spelling.asked(text):
+                        # the word, its letters, the word again, from the child's own words: no model line is spoken
+                        at = camera.addressed(text)
+                        at = at if at in parser.online else (toy if toy in parser.online else sorted(parser.online)[0])
+                        tl["ack"], tl["ack_line"], tl["flags"]["spell"] = at, spelling.line(spelling.asked(text)), True
                         parser.closed, parser.count = True, 1
                     else:
                         who = camera.addressed(text)

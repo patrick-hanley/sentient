@@ -318,6 +318,10 @@ STORY_EARS_IDLE_S = 3.0      # ...but a mic quiet for this long is not decoded u
 # A child who asks for a joke gets one from brain/jokes.py, told whole by the toy that was asked; the model is not asked.
 JOKE_BANK = os.environ.get("SENTIENT_JOKE_BANK", "1") == "1"
 JOKE_AGAIN_S = 45.0          # "another one!" this soon after a joke is a request for the next
+# A child who asks how a word is spelled hears the word, its letters and the word again ("Cat. C-A-T. Cat."), built by
+# brain/spelling.py from the child's own words when the word is in the word list; the model is not asked.
+SPELL_BANK = os.environ.get("SENTIENT_SPELL_BANK", "1") == "1"
+SPELL_WORDS = os.environ.get("SENTIENT_SPELL_WORDS", "/usr/share/dict/words")
 HEARD_GUARD = os.environ.get("SENTIENT_HEARD_GUARD", "1") == "1"
 HEARD_GUARD_WAIT_S = 0.3     # the recogniser may be a moment behind the model's first line
 HEARD_GUARD_BEHIND_S = 1.0   # ...and longer while it still has mic frames waiting

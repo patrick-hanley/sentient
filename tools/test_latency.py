@@ -323,7 +323,7 @@ class PipelineTests(unittest.TestCase):
 
     def test_penny_spelling_and_child_corrections_reach_tts_unchanged(self):
         for question, reply in [
-            ("Penny, spell dog.", "Dog is spelled D-O-G. A tiny word with a wagging tail!"),
+            ("Penny, what does D-O-G spell?", "D-O-G spells dog. A tiny word with a wagging tail!"),   # "spell dog" is the brain's: spelling.py
             ("Penny, you spelled it wrong. It is D-O-G.", "You are right: D-O-G. Thank you for checking!"),
             ("Penny, spell it.", "It is spelled I-T."),
         ]:
