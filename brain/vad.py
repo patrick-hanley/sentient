@@ -2,6 +2,7 @@
 from __future__ import annotations
 
 import collections
+import logging
 import queue
 import time
 from dataclasses import dataclass
@@ -95,17 +96,26 @@ class Segmenter:
                                        (self.last_voiced_received - self.start_mono) * 1000, self.onset_mono))
             self.reset()
 
+log = logging.getLogger("vad")
 
-def arbitrate(first: Utterance, q: "queue.Queue[Utterance]", expected_toys=None) -> Utterance:
+
+def arbitrate(first: Utterance, q: "queue.Queue[Utterance]", expected_toys=None, cut=None) -> Utterance:
     """The same voice reaches every toy's mic: keep the loudest copy that holds the whole line. A mic that opened late (the
     talking toy's own after a cut-in, or one the cut-in could not hand the start of the line to) has only the end of it and is
-    often the loudest: a copy more than ARBITRATE_SHORT_S shorter than the longest is left out."""
+    often the loudest: a copy more than ARBITRATE_SHORT_S shorter than the longest is left out.
+
+    cut = (cutter, talker) when the child has just talked over a toy. The mic that made the cut was handed the line from its
+    first sound, the talker's own mic only opened when it stopped: the wait is then up to ARBITRATE_CUT_S for the cutter's copy,
+    and the talker's copy is picked only when there is no other."""
     copies = [first]
     expected = set(expected_toys) if expected_toys is not None else None
     seen = {first.toy}
-    deadline = time.monotonic() + config.ARBITRATE_S
-    while (left := deadline - time.monotonic()) > 0:
-        if expected is not None and expected <= seen:
+    cutter, talker = cut if cut else (None, None)
+    t0 = time.monotonic()
+    while True:
+        waiting = cutter is not None and cutter not in seen
+        left = t0 + (max(config.ARBITRATE_S, config.ARBITRATE_CUT_S) if waiting else config.ARBITRATE_S) - time.monotonic()
+        if left <= 0 or (expected is not None and expected <= seen):
             break
         try:
             u = q.get(timeout=left)
@@ -117,9 +127,13 @@ def arbitrate(first: Utterance, q: "queue.Queue[Utterance]", expected_toys=None)
         else:
             q.put(u)   # a genuinely separate utterance: leave it for the next turn
             break
-    need = max(len(u.pcm) for u in copies) - int(config.ARBITRATE_SHORT_S * config.SAMPLE_RATE)
+    if cut:
+        log.info("cut-in copies: %s (cut by %s over %s, waited %.2fs)", ", ".join(
+            f"{u.toy} {len(u.pcm) / config.SAMPLE_RATE:.1f}s rms={u.rms:.0f}" for u in copies), cutter, talker, time.monotonic() - t0)
+    pool = [u for u in copies if u.toy != talker] or copies
+    need = max(len(u.pcm) for u in pool) - int(config.ARBITRATE_SHORT_S * config.SAMPLE_RATE)
     best = None
-    for u in copies:   # the first of equally loud copies, as before
+    for u in pool:   # the first of equally loud copies, as before
         if len(u.pcm) >= need and (best is None or u.rms > best.rms):
             best = u
     return best

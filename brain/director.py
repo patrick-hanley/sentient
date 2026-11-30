@@ -610,6 +610,7 @@ class Director:
         self.child_contact()
         self.live.barge()   # metrics: the child talked over a toy
         self._barge_t = time.time()   # the child's utterance (already being heard) must outlive the cancelled turn's _flush()
+        self._cut = (toy, getattr(self.hub, "talking", None), time.time())   # which mic made the cut, over which toy: for the choice of mic
         if config.CONTINUE and self._cur_utt is not None and not self.last_lines:
             self._cont = (self._cur_utt, time.time())   # nothing answered yet: the child is still on the same thought
         for s in self.segs.values():   # the interrupting words may be one short "Stop!": do not drop them as noise
@@ -715,7 +716,14 @@ class Director:
                 continue
             if self.paused:
                 continue
-            u = arbitrate(u, self.utter_q, expected_toys=self.hub.online())
+            c = getattr(self, "_cut", None)
+            if c and u.end > c[2] - 1.0:
+                self._cut = None
+                if u.start > c[2] + config.BARGE_SHORT_S:
+                    c = None             # too late to be the line that cut the toy
+            else:
+                c = None
+            u = arbitrate(u, self.utter_q, expected_toys=self.hub.online(), cut=c[:2] if c else None)
             if self._story_on() and self._story_echo(u):
                 continue
             self._barge_t = 0.0   # the interrupting words are being answered now

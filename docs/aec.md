@@ -356,15 +356,16 @@ calling."). Three causes, found with a replay of the 72 talk-over dumps through 
 3. **A pause splits the line (not changed).** "Be quiet, [pause] Dad is calling." can reach the brain as "Be quiet."
    and then the whole line again, and both are answered.
 
-Live, one run each, volume 200, floor 250. Run-to-run spread on this rig is about one or two trials, so the four
+Live, one run each, volume 200, floor 250. Run-to-run spread on this rig is about one or two trials, so the
 columns are level; the gain shows in single lines, not in the totals:
 
-| | before | first sound | + other mics | + mic choice |
-|---|---|---|---|---|
-| toy stopped | 18 of 21 | 17 of 21 | 17 of 21 | 18 of 21 |
-| child's line heard word for word | 13 of 21 | 12 of 21 | 11 of 21 | 13 of 21 |
-| child's words wrong | 23% | 31% | 28% | 24% |
-| toy stopped with nobody speaking | 0 of 3 | 0 of 3 | 0 of 3 | 0 of 3 |
+| | before | first sound | + other mics | + mic choice | + wait for the cutting mic |
+|---|---|---|---|---|---|
+| toy stopped | 18 of 21 | 17 of 21 | 17 of 21 | 18 of 21 | 16 of 21 |
+| child's line heard word for word | 13 of 21 | 12 of 21 | 11 of 21 | 13 of 21 | 14 of 21 |
+| ... of the lines where the toy was stopped | 13 of 18 | 12 of 17 | 11 of 17 | 13 of 18 | 14 of 16 |
+| child's words wrong | 23% | 31% | 28% | 24% | 27% |
+| toy stopped with nobody speaking | 0 of 3 | 0 of 3 | 0 of 3 | 0 of 3 | 0 of 3 |
 
 Replay of the 72 dumps (36 trials, the first mic to cut is the one heard; the toy talks on under the child there, so it
 is harsher than live): word for word 22 with the fixed 0.7 s, 25 with the first-sound start; child's words wrong 22% and 17%.
@@ -373,6 +374,13 @@ is harsher than live): word for word 22 with the fixed 0.7 s, 25 with the first-
   five lines heard with words wrong, two were still answered from the talking toy's own mic, which only opened when the
   toy stopped ("You spell cat." for "Penny, how do you spell cat?", "Pizza for lunch today" from Sage's mic at level 150);
   the mic that made the cut produced no copy in time to be compared. The other three were answered from the mic that cut.
+* Wait for the cutting mic (last column, one run). After a cut-in the brain waits up to 0.6 s (`ARBITRATE_CUT_S`), not
+  0.12 s, for the copy from the mic that made the cut, and the talking toy's own copy is picked only when there is no
+  other (`vad.arbitrate(cut=)`, set in `director.barge_in`). Of the 16 lines where the toy was stopped, 14 were heard
+  word for word; the two others were "How do you spell cat?" (no "Penny,") and one line with the line before it joined
+  on. The brain now logs every mic's copy after a cut-in: the cutting mic's was there in 14 of 16, usually within
+  0.1 s, and twice never came inside the 0.6 s. The toy was stopped less often in this run (Sage 6 of 7, Penny 3 of 7):
+  the change does not touch when a toy is stopped, so that is the rig's spread, and it is why words wrong did not fall.
 * In that run the toys answered 11 lines instead of 14 or 15. That is story mode, not the canceller: "Wait, I want to
   tell you something." switches it on, the toys then only add sounds until 60 s pass with nothing heard, and with more
   lines heard in a row it stayed on for five trials.

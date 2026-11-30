@@ -621,6 +621,28 @@ class InputTests(unittest.TestCase):
         pending.put(loud)
         self.assertIs(arbitrate(quiet, pending, expected_toys=["dyno", "penny"]), loud)
 
+    def test_after_a_cut_in_the_wait_is_for_the_cutting_mics_copy(self):
+        """Live Nov 29: Penny's mic cut Sage, Sage's own mic (opened when she stopped) reported "Pizza for lunch today" first and
+        Penny's copy with "I had" came after the ordinary wait. The wait is longer for the mic that made the cut."""
+        pending = queue.Queue()
+        own, cutter = self.utterance("sage", 2000), self.utterance("penny", 500)
+        threading.Timer(config.ARBITRATE_S + 0.1, pending.put, [cutter]).start()
+        t = time.monotonic()
+        self.assertIs(arbitrate(own, pending, expected_toys=["dyno", "sage", "penny"], cut=("penny", "sage")), cutter)
+        self.assertLess(time.monotonic() - t, config.ARBITRATE_S + 0.3)      # and no longer than it takes to arrive
+
+    def test_after_a_cut_in_the_talking_toys_own_copy_is_the_last_choice(self):
+        pending = queue.Queue()
+        own, other = self.utterance("penny", 3000), self.utterance("dyno", 400)
+        pending.put(other)
+        self.assertIs(arbitrate(own, pending, expected_toys=["dyno", "penny"], cut=("dyno", "penny")), other)
+        self.assertIs(arbitrate(own, queue.Queue(), expected_toys=["penny"], cut=("dyno", "penny")), own)   # nothing else: still answered
+
+    def test_after_a_cut_in_the_wait_ends_when_the_cutters_copy_never_comes(self):
+        own, t = self.utterance("sage", 2000), time.monotonic()
+        self.assertIs(arbitrate(own, queue.Queue(), expected_toys=["dyno", "sage", "penny"], cut=("penny", "sage")), own)
+        self.assertLess(time.monotonic() - t, config.ARBITRATE_CUT_S + 0.2)
+
     def test_endpoint_profiles_and_host_frame_timestamps(self):
         for profile, end_ms in (("responsive",400), ("patient",700)):
             config.apply_latency_profile(profile)
