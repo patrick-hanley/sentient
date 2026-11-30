@@ -181,3 +181,38 @@ lines heard word for word 31 against 33 (the difference: "Dyno, be quiet, Dad is
 is answered as a stop, and "Promise you never leave"; "for ever" in the morning). Named lines 7 of 7 with the Mac mic too.
 The lower median lag (2.2 -> 1.5 s) is the model's first words coming sooner after the ears (about 750 -> 290 ms), not these
 changes; cause unknown.
+
+## Offline tries, Nov 30: noise removal, another voice, end of turn
+
+Scored on the toys' own recordings (Mac `say` as the child) with Parakeet on the Mac.
+
+**Noise removal before the ears makes hearing worse.** sherpa-onnx's GTCRN denoiser (0.5 MB) on the 213 fw-3.10 recordings:
+
+| Words wrong | Plain | GTCRN first |
+|---|---|---|
+| Clean | 2.4% | 3.3% |
+| Steady noise 5 dB under the voice | 9.8% | 16.1% |
+| Room echo 1.0 s, far | 15.8% | 26.2% |
+
+Dropped. The recogniser is trained on noisy speech; cleaning it for human ears removes what it uses.
+
+**Locking onto the child's voice removes a TV talking over them.** VoxLock (sherpa-onnx, int8, 80 MB) is given 3 s of the
+child's voice and keeps only that voice. 36 recordings (12 lines x 3 toys), a different Mac voice (Daniel, a news reading)
+mixed in as the TV:
+
+| Words wrong | Plain | VoxLock, enrolled from Sage's mic |
+|---|---|---|
+| No TV | 1.1% | 0.6% |
+| TV 10 dB under the child | 79% | 1.9% |
+| TV 5 dB under | 113% | 1.7% |
+| TV as loud as the child | 155% | 5.5% |
+
+Enrolled from the clean `say` file instead of a toy's mic, it wrecked clean speech (1.1% -> 38%): the voice sample must come
+through a toy's mic. Cost: 0.8 s for a 3 s line on 4 threads and ~470 MB on the Mac; the Jetson has ~0.2 GB free with a tuned
+model on llama.cpp. Not in the brain yet. Needed first: a real child's 3 s sample (enrolment), a gate so it only runs when a
+second voice is there, and room for it on the Jetson. The test is kind to it: the child and the enrolment are the same
+synthetic voice.
+
+**End of turn (Smart Turn v3.2, 8 MB, `tools/hearing/smart_turn.py`): cannot be judged with `say`.** It gives "finished" 0.89-0.97 to
+fragments like "Can you tell me about the", because `say` ends every fragment with a falling tone; only "So then, um" scored
+low (0.02). Its features match Whisper's extractor to 4e-6 and it runs in ~80 ms. Waits for a real voice.
