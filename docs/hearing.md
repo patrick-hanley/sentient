@@ -174,5 +174,10 @@ answers. The brain log (`vad: copies`, added for this) showed two faults that to
 counts as "joke" (`jokes._JUNK`); "junk food" does not.
 
 Open: once in the 38 lines, Dyno's mic took Penny's own reply (1278 rms) for a child cutting in, and "Fashion." was answered
-as a new line (a false cut-in). The Mac mic could not be opened in this session (PortAudio -9986), so these runs used the
-brain's log only.
+as a new line (a false cut-in); it was the only cut-in in about 180 toy lines that day, none in the rerun below.
+
+Rerun with the Mac mic as the judge (same day, round 10): 38 of 38 answered and heard on the Mac mic, as in the morning;
+lines heard word for word 31 against 33 (the difference: "Dyno, be quiet, Dad is calling." now stops at "be quiet", which
+is answered as a stop, and "Promise you never leave"; "for ever" in the morning). Named lines 7 of 7 with the Mac mic too.
+The lower median lag (2.2 -> 1.5 s) is the model's first words coming sooner after the ears (about 750 -> 290 ms), not these
+changes; cause unknown.
