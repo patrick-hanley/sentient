@@ -218,7 +218,7 @@ class VoxLockTests(unittest.TestCase):
 
     def test_enrolment_keeps_no_audio(self):
         eng = FakeEngine()
-        with tempfile.TemporaryDirectory() as d:
+        with tempfile.TemporaryDirectory() as d, patch.object(config, "VOXLOCK_PERSIST", True):
             f = os.path.join(d, "voice.npz")
             vl = make(eng, voice=False, tmp=f)
             vl.enrol_next("dyno")
@@ -241,6 +241,9 @@ class VoxLockTests(unittest.TestCase):
             self.assertFalse(vl.enrolled)
             self.assertEqual(vl._enrol, None)
 
+    def test_the_voice_is_kept_in_ram_only_by_default(self):
+        self.assertFalse(config.VOXLOCK_PERSIST)
+
     def test_persist_off_writes_nothing(self):
         with tempfile.TemporaryDirectory() as d, patch.object(config, "VOXLOCK_PERSIST", False):
             f = os.path.join(d, "voice.npz")
@@ -249,7 +252,7 @@ class VoxLockTests(unittest.TestCase):
             self.assertFalse(os.path.exists(f))
 
     def test_voice_reloaded_after_restart(self):
-        with tempfile.TemporaryDirectory() as d:
+        with tempfile.TemporaryDirectory() as d, patch.object(config, "VOXLOCK_PERSIST", True):
             f = os.path.join(d, "voice.npz")
             make(FakeEngine(), voice=False, tmp=f).enrol_audio(np.zeros(48000, np.float32))
             vl = make(FakeEngine(), voice=False, tmp=f)
