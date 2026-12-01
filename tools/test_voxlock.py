@@ -94,7 +94,7 @@ class VoxLockTests(unittest.TestCase):
                 "import numpy as np, queue\ns = vad.Segmenter('dyno', queue.Queue())\n"
                 "assert config.VOXLOCK is False and s.lock is None\n"
                 "assert 'voxlock' not in sys.modules and 'brain.voxlock_ears' not in sys.modules, 'imported'\n") % str(Path(__file__).resolve().parent.parent)
-        env = {k: v for k, v in os.environ.items() if k != "SENTIENT_VOXLOCK"}
+        env = {**os.environ, "SENTIENT_VOXLOCK": "0"}
         r = subprocess.run([sys.executable, "-c", code], env=env, capture_output=True, text=True)
         self.assertEqual(r.returncode, 0, r.stderr)
 

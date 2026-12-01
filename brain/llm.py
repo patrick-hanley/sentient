@@ -336,7 +336,7 @@ class LlamaCppBackend:
         self.server = None
         # Audio straight into Gemma (the mmproj carries the audio encoder), like LiteRT-LM: no Whisper step. This is the runtime a
         # fine-tune can ship on (gemma-kids-social-model-plan.md): a LoRA adapter or a merged GGUF loads here, not in a .litertlm.
-        self.hears_audio = bool(config.LLAMA_AUDIO and config.MMPROJ_GGUF.exists())
+        self.hears_audio = bool(config.LLAMA_AUDIO and config.LLAMA_MMPROJ and config.MMPROJ_GGUF.exists())
         self.device = "gpu" if gpu else "cpu"
         if self.hears_audio:
             self.name = "llama.cpp (audio)" + (" + LoRA" if config.LLAMA_LORA else "")
@@ -347,11 +347,11 @@ class LlamaCppBackend:
                 raise RuntimeError("llama-server not found (offline/llamacpp-macos-x64/ or brew)")
             cmd = [exe, "-m", str(config.MODEL_GGUF), "--port", config.LLAMA_URL.rsplit(":", 1)[1],
                    "-c", "8192" if self.hears_audio else "4096"]   # audio turns are token-heavy: 4096 filled after ~15 turns
-            if config.MMPROJ_GGUF.exists():
+            if config.LLAMA_MMPROJ and config.MMPROJ_GGUF.exists():
                 cmd += ["--mmproj", str(config.MMPROJ_GGUF)]
             if gpu:
                 cmd += ["-ngl", "99"]
-            if self.hears_audio:
+            if config.LLAMA_AUDIO:
                 cmd += ["-np", "1", "--reasoning-budget", "0"]   # one slot keeps the system prompt cached between turns
             if config.LLAMA_LORA:
                 cmd += ["--lora", config.LLAMA_LORA]
@@ -374,11 +374,20 @@ class LlamaCppBackend:
         self.notes, self.history = notes or "", []
 
     def _init_transcriber(self):
+        """The fallback transcriber, used only when the brain's own ears (brain/hear.py) fail. Loaded on first use: it held about
+        150 MB of RAM from the start for a path that ran zero times in a day (Dec 1)."""
         self.whisper = shutil.which("whisper-cli") or shutil.which("whisper-cpp")
         self.fw = None
-        if not self.whisper:
-            from faster_whisper import WhisperModel  # CPU int8, fully local
-            self.fw = WhisperModel(str(config.OFFLINE / "faster-whisper-base.en"), device="cpu", compute_type="int8")
+        self._fw_lazy = not self.whisper
+
+    def _load_fw(self):
+        if getattr(self, "_fw_lazy", False) and self.fw is None:
+            self._fw_lazy = False
+            try:
+                from faster_whisper import WhisperModel  # CPU int8, fully local
+                self.fw = WhisperModel(str(config.OFFLINE / "faster-whisper-base.en"), device="cpu", compute_type="int8")
+            except Exception:  # noqa: BLE001 - no fallback transcriber: the turn hears nothing rather than the brain failing
+                log.exception("fallback transcriber unavailable")
 
     def _healthy(self) -> bool:
         try:
@@ -388,11 +397,14 @@ class LlamaCppBackend:
             return False
 
     def transcribe(self, wav: str) -> str:
+        self._load_fw()
         if self.fw is not None:
             segs, _ = self.fw.transcribe(wav, language="en", beam_size=1, vad_filter=True,
                                          condition_on_previous_text=False)
             # drop segments Whisper itself thinks are not speech / is guessing at
             return nonspeech.clean(" ".join(s.text for s in segs if s.no_speech_prob < 0.6 and s.avg_logprob > -1.0).strip())
+        if not self.whisper:
+            return ""
         out = subprocess.run([self.whisper, "-m", str(config.WHISPER_MODEL), "-f", wav, "-nt", "-np", "-l", "en"],
                              capture_output=True, text=True, timeout=60).stdout
         return nonspeech.clean(" ".join(out.split()).strip())

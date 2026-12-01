@@ -19,6 +19,7 @@ MODEL_GGUF = Path(os.environ.get("SENTIENT_GGUF") or OFFLINE / "gguf/gemma-4-E2B
 MMPROJ_GGUF = OFFLINE / "gguf/mmproj-gemma-4-E2B-it-Q8_0.gguf"
 WHISPER_MODEL = OFFLINE / "whisper/ggml-base.en.bin"
 LLAMA_URL = os.environ.get("SENTIENT_LLAMA_URL", "http://127.0.0.1:8081").rstrip("/")
+LLAMA_MMPROJ = os.environ.get("SENTIENT_LLAMA_MMPROJ", "0") == "1"   # 1 = load the audio/image encoder (557 MB) into llama-server; off since Dec 1: the Parakeet ears give text
 LLAMA_AUDIO = os.environ.get("SENTIENT_LLAMA_AUDIO", "0") == "1"   # llama.cpp hears the child directly (mmproj audio encoder), no Whisper; GPU when the brain runs on one
 LLAMA_PREFILL = os.environ.get("SENTIENT_LLAMA_PREFILL", "0") == "1"   # see LlamaCppBackend.prefill_heard
 LLAMA_LORA = os.environ.get("SENTIENT_LLAMA_LORA", "")             # a GGUF LoRA adapter (tools/finetune): the fine-tune path, see gemma-kids-social-model-plan.md
@@ -389,8 +390,8 @@ METRICS_JUDGE = os.environ.get("SENTIENT_METRICS_JUDGE", "0") == "1"   # local-G
 HEALTH_POLL_S = float(os.environ.get("SENTIENT_HEALTH_POLL_S", "30"))   # brain/atoms.py: refresh each toy's /status (codec failures, volume)
 
 # Voice lock (brain/voxlock_ears.py): target-speaker extraction, so a TV or another voice under the child's is taken out before the
-# ears (Dec 1: TV 10 dB under the child 9.5% -> 1.1% words wrong; clean lines neutral). OFF by default; also needs an enrolled voice.
-VOXLOCK = os.environ.get("SENTIENT_VOXLOCK", "0") == "1"
+# ears (Dec 1: TV 10 dB under the child 9.5% -> 1.1% words wrong; clean lines neutral). On since Dec 1, but idle until a voice is enrolled (POST /voxlock/enrol?toy=X).
+VOXLOCK = os.environ.get("SENTIENT_VOXLOCK", "1") == "1"
 VOXLOCK_DIR = Path(os.environ.get("SENTIENT_VOXLOCK_DIR", OFFLINE / "voxlock"))    # enroll.onnx + chunk_int8.onnx
 VOXLOCK_THREADS = int(os.environ.get("SENTIENT_VOXLOCK_THREADS", "3"))             # 1 thread is too slow on the Jetson (RTF > 1)
 VOXLOCK_VOICE = DATA / "voxlock_voice.npz"       # the enrolled voice's conditioning tensors (no audio), mode 600; see voxlock_ears.py
