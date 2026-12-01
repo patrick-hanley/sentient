@@ -18,8 +18,8 @@ ENABLED = os.environ.get("SENTIENT_DSP", "1") != "0"
 EQ_FILE = Path(__file__).with_name("speaker_eq.json")
 EQ_ENABLED = os.environ.get("SENTIENT_DSP_EQ", "0") == "1"   # off: the Atoms' chain compresses, boosts barely reach the room (EXPERIMENTS.md)
 # The toys' speakers clip at 32768 x (100 / volume)^2 (gain rises with volume squared): at 200 most speech peaks were cut flat,
-# loud but distorted and hard to cancel. SENTIENT_SPK_LIMIT=<volume> limits speech smoothly to that point instead. 0 = off.
-SPK_LIMIT_VOL = float(os.environ.get("SENTIENT_SPK_LIMIT", "0"))
+# loud but distorted and hard to cancel. SENTIENT_SPK_LIMIT=<volume> limits speech smoothly to that point instead (on by default since Dec 1: echo removed 3-6 -> 8-14 dB, 1-3 dB quieter). 0 = off.
+SPK_LIMIT_VOL = float(os.environ.get("SENTIENT_SPK_LIMIT", "200"))
 LEVEL_DBFS = float(os.environ["SENTIENT_DSP_LEVEL"]) if os.environ.get("SENTIENT_DSP_LEVEL") else None   # off by default
 SR = 16000
 

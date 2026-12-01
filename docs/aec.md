@@ -392,7 +392,7 @@ is harsher than live): word for word 22 with the fixed 0.7 s, 25 with the first-
 The toys play at volume 200, where the speaker's gain is 4x and every speech peak over a quarter of full scale is cut flat
 (distortion about 9 dB under the voice, offline). The canceller removed only 3-6 dB of a talking toy from the other mics.
 `SENTIENT_SPK_LIMIT=200` (`dsp.peak_limit`) limits speech smoothly to that point in the brain instead, so the speaker never
-clips and the canceller is handed exactly what plays. Off by default until the cut-in run below is complete.
+clips and the canceller is handed exactly what plays. On by default since Dec 1.
 
 | Live, Mac as the child (rig `docs/private/hearing/cutin`) | Vol 200, floor 250 (today) | Vol 200, floor 150 | Vol 100, floor 150 | Vol 200 + limiter, floor 150 |
 |---|---|---|---|---|
@@ -405,3 +405,10 @@ clips and the canceller is handed exactly what plays. Off by default until the c
 
 Tried and dropped: floor 150 at today's clipped volume (4 false cut-ins in 45 lines). Next: finish the limiter cut-in run,
 then make limiter + floor 150 the default and rerun the 38-line set.
+
+Full runs with the limiter (Nov 30 evening), all at volume 200: limiter + floor 250: stopped 19/21, word for word 14/21, words
+wrong 21%, 1 false cut-in in 81 toy lines (no limiter: 18/21, 14/21, 23%, 1 in 76). Limiter + floor 150: 17/21, 19% wrong,
+1 false stop in the 21 trials. The limiter is kept for the cleaner sound and the doubled echo removal; the floor stays 250.
+False cut-ins only show with idle chatter on (the toys' own back-to-back lines), all on a pair right after another line
+ended; two canceller guards for that (keep the filter history across back-to-back lines; no cut-in while two talkers'
+echoes overlap) changed nothing (3 in 69 at floor 150) and were not kept.
