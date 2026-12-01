@@ -97,7 +97,7 @@ def replay_pair(talker, listener, files, lines, hear=None, vol=None):
         m.begin(talker, aec.speaker_ref(ref, vol) if vol else ref, dispatch)
         playing = played = False
         end = t0 + len(ref) / FS
-        T, outs, level, barges = [], [], [], []
+        T, outs, level, barges, cohs = [], [], [], [], {}
         for i in range(len(ns)):
             t = cap[i] if cap[i] > 0 else arr[i]
             if not playing and t0 > 0 and t >= t0:
@@ -114,6 +114,7 @@ def replay_pair(talker, listener, files, lines, hear=None, vol=None):
             level.append(float(np.sqrt(np.mean(out.astype(np.float32) ** 2))) if o.cancelling else 0.0)
             if o.barge:
                 barges.append((i, list(o.barge)))
+                cohs[i] = m.listeners[listener].pairs[talker].stats.get("coh", [None])[-1]
         seq += 1 + int((ns[-1] - ns[0]) // B)
         last_arr = float(arr[-1])
         if not played:
@@ -128,7 +129,8 @@ def replay_pair(talker, listener, files, lines, hear=None, vol=None):
         hit = [(i, f) for i, f in barges if T[c0] - 0.3 <= T[i] <= T[c0] + 3.0]
         p = m.listeners[listener].pairs[talker]
         row = dict(k=k, talker=talker, listener=listener, line=lines.get(k, ""), child_s=round(float(T[c0]), 2), cut=bool(hit), early=len(early),
-                   cut_s=round(float(T[hit[0][0]]), 2) if hit else None, preroll=len(hit[0][1]) if hit else 0, q_end=round(float(p.q), 3))
+                   cut_s=round(float(T[hit[0][0]]), 2) if hit else None, preroll=len(hit[0][1]) if hit else 0, q_end=round(float(p.q), 3),
+                   coh_cut=cohs.get(hit[0][0]) if hit else None, coh_early=[cohs.get(i) for i in early])
         if hit and hear is not None and row["line"]:
             i, frames = hit[0]
             got = np.concatenate(frames + outs[i + 1:i + 1 + int(HEAR_S * 50)])

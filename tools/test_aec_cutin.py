@@ -214,8 +214,6 @@ class SpeakerRefTests(unittest.TestCase):
             config.AEC_SPK_FULL_VOL = old
 
 
-if __name__ == "__main__":
-    unittest.main()
 
 
 class PeakLimitTests(unittest.TestCase):
@@ -227,3 +225,61 @@ class PeakLimitTests(unittest.TestCase):
         self.assertLessEqual(float(np.abs(y).max()), t)
         np.testing.assert_allclose(y[:15000], x[:15000], rtol=1e-6)              # a quiet second well before the peak: unchanged
         self.assertGreater(float(np.abs(y[17000:]).max()), 0.9 * t)              # loud part is held at the limit, not crushed
+
+
+class FalseCutGuardTests(unittest.TestCase):
+    """The two false cut-ins of a quiet run (live Dec 1): leftover that is the toy's own echo must not count as a child."""
+
+    def trusted_pair(self):
+        m = aec.AecManager(paths=None)
+        lst = aec.Listener("penny")
+        lst.noise2 = 5.0 ** 2
+        pair = aec.Pair("dyno", lst)
+        pair.qn, pair.qd = 0.1, 1.0
+        return m, pair
+
+    def test_a_leftover_louder_than_the_mic_is_not_a_second_voice(self):
+        """The toy's speaker fell silent mid-clip while its words were still subtracted: the leftover is the subtraction."""
+        rng = np.random.default_rng(5)
+        m, pair = self.trusted_pair()
+        pair.mdf.set_taps(np.r_[np.zeros(aec.PRE), 0.5, np.zeros(len(pair.mdf.taps()) - aec.PRE - 1)].astype(np.float32))
+        x = rng.normal(0, 3000, B).astype(np.float32)
+        quiet_mic = rng.normal(0, 5, B).astype(np.float32)
+        _, dt = m._block(pair, x, quiet_mic)
+        self.assertFalse(dt)
+        config.AEC_CUT_MIC_CAP = 0
+        try:
+            m2, pair2 = self.trusted_pair()
+            pair2.mdf.set_taps(pair.mdf.taps())
+            _, dt2 = m2._block(pair2, x, quiet_mic)
+            self.assertTrue(dt2, "without the guard the subtraction alone looks like a child")
+        finally:
+            config.AEC_CUT_MIC_CAP = 1
+
+    def test_echo_share_tells_missed_echo_from_a_child(self):
+        rng = np.random.default_rng(6)
+        _, pair = self.trusted_pair()
+        for _ in range(16):
+            x = rng.normal(0, 3000, B).astype(np.float32)
+            pair.x_ring.append(x)
+            pair.e_ring.append(0.4 * x + rng.normal(0, 50, B).astype(np.float32))   # a misplaced filter: the toy's words, left over
+        self.assertGreater(aec.echo_share(pair), 0.8)
+        for _ in range(16):
+            pair.x_ring.append(rng.normal(0, 3000, B).astype(np.float32))
+            pair.e_ring.append(rng.normal(0, 1000, B).astype(np.float32))            # something unrelated to what the toy plays
+        self.assertLess(aec.echo_share(pair), 0.2)
+
+
+class ClipKeyTests(unittest.TestCase):
+    def test_a_new_clip_never_takes_an_old_clips_placement(self):
+        """Placements were keyed by id(clip); a freed clip's id came back for the next one, which took its placement."""
+        m = aec.AecManager(paths=None)
+        keys = set()
+        for i in range(50):
+            c = m.begin("dyno", np.zeros(320, np.float32), float(i))
+            keys.add(c.key)
+        self.assertEqual(len(keys), 50)
+
+
+if __name__ == "__main__":
+    unittest.main()

@@ -412,3 +412,31 @@ wrong 21%, 1 false cut-in in 81 toy lines (no limiter: 18/21, 14/21, 23%, 1 in 7
 False cut-ins only show with idle chatter on (the toys' own back-to-back lines), all on a pair right after another line
 ended; two canceller guards for that (keep the filter history across back-to-back lines; no cut-in while two talkers'
 echoes overlap) changed nothing (3 in 69 at floor 150) and were not kept.
+
+
+## Dec 1: what the false cut-ins were, two guards, a clip bug; floor 150 is the default
+
+A replay that runs as the hub does (`tools/hearing/false_cuts.py`: one canceller per mic, every talker's clips on one
+timeline) now matches the live canceller: it reproduces the live false cut-ins at the same clip and moment. Both false
+cut-ins of a quiet run were the toy's own echo: the leftover was louder than the mic itself (a filter just placed, adding
+echo; a speaker that fell silent mid-line while its words were still subtracted).
+
+* **A bug:** pairs keyed each clip's placement by `id(clip)`. Python reuses a freed clip's id for a new clip, which then took
+  the old clip's placement and had its echo subtracted in the wrong place. Replays gave 3, 5 or 6 false stops on the same
+  data; with `Clip.key` (a serial) they are repeatable, and the talk-over replay's false stops fell from 3-6 to 1.
+* **Mic cap** (`AEC_CUT_MIC_CAP=1`): a cut-in weighs the smaller of the leftover and the mic. A child only adds sound.
+* **Echo share** (`AEC_CUT_COH=0.25`, `aec.echo_share`): when a cut-in would fire, the share of the leftover that is
+  coherent with the toy's own words. Real cut-ins (61 in the talk-over replay): 0.17 at most; the false ones 0.30-0.36.
+* A settle time after a clip starts was tried and dropped (it only moved the false cut-in later).
+
+| Live, volume 200 + limiter, Mac as the child | Floor 250 (yesterday) | Floor 150 (yesterday) | Floor 150 + guards + clip fix |
+|---|---|---|---|
+| False cut-ins, nobody speaking | 1 in 81 toy lines | 3 in 69 | 1 in 67 |
+| Toy stopped by the child | 19/21 | 17/21 | 20/21 |
+| Child's words wrong after the cut | 21% | 19% | 13% |
+| Word for word | 14/21 | | 14/21 |
+| Cut before the child spoke / controls cut | | 1 false stop | 0 / 0 of 3 |
+
+Floor 150 is the default from today. The one false cut-in left (penny over dyno, 0.8 s into penny's line, echo share 0.12)
+came right as sage's 12 s line ended: most likely sage's echo tail, which no pair subtracts while penny's pair is the
+active one. That is the next experiment (all live talkers' echo removed at once).

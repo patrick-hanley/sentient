@@ -172,8 +172,10 @@ AEC_PLACE_S = 0.3            # seconds of a later clip heard before its narrow r
 AEC_MIN_SCORE_PLACE = 4.0
 AEC_MIN_SCORE = 6.0          # PHAT peak over the search range's other lags: weaker means no echo heard
 AEC_DT_RATIO = 2.0           # residual amplitude over the predicted leftover echo + noise that marks a second voice
-AEC_MIN_RMS = float(os.environ.get("SENTIENT_AEC_MIN_RMS", "250"))          # ...and it must be at least this loud (int16 RMS)
+AEC_MIN_RMS = float(os.environ.get("SENTIENT_AEC_MIN_RMS", "150"))          # ...and it must be at least this loud (int16 RMS)
 AEC_BARGE_MS = 120           # ...for this long, mostly speech to webrtcvad, to cut the toy
+AEC_CUT_MIC_CAP = int(os.environ.get("SENTIENT_AEC_CUT_MIC_CAP", "1"))   # 1 = a cut-in needs the mic, not only the leftover, to be loud (aec.py _block)
+AEC_CUT_COH = float(os.environ.get("SENTIENT_AEC_CUT_COH", "0.25"))   # >0: no cut-in when more than this share of the leftover follows the toy's words (aec.echo_share)
 AEC_PREROLL_FRAMES = 35      # residual frames (0.7 s) kept before the first loud one, so a soft first word is not lost ("Dyno, what..." came out as "color shirt...")
 # ...and when the cut comes late (a quiet mic, a soft first word) the pre-roll starts at the child's first sound instead: back over
 # the blocks louder than the toy's leftover, across pauses of up to GAP blocks, plus LEAD blocks, at most MAX blocks. 0 = fixed pre-roll.

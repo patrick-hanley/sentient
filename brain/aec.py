@@ -25,6 +25,7 @@ Everything is RAM only (a couple of seconds of frames per listener, the clip bei
 from __future__ import annotations
 
 import collections
+import itertools
 import json
 import logging
 import os
@@ -269,6 +270,9 @@ class Suppressor:
 # ---------------------------------------------------------------------------------------------------------------------
 # One talker clip on the wire
 # ---------------------------------------------------------------------------------------------------------------------
+_CLIP_KEYS = itertools.count()
+
+
 @dataclass
 class Clip:
     pcm: np.ndarray                 # float32, 16 kHz: what the speaker was fed
@@ -276,6 +280,9 @@ class Clip:
     t0: float | None = None         # brain time of the first sample out ('PLAYING' in the toy's clock, converted); None until it arrives
     cut: int | None = None          # sample index where the speaker stopped (STOP or PLAYED), or None
     ended: bool = False
+    # Pairs key their per-clip placement by this. They used id(clip): a freed clip's address came back for a new clip, which
+    # then took the old clip's placement and had its echo subtracted in the wrong place (replays differed run to run, Dec 1).
+    key: int = field(default_factory=lambda: next(_CLIP_KEYS))
 
     @property
     def n(self) -> int:
@@ -383,7 +390,7 @@ class Pair:
         self.vad = webrtcvad.Vad(config.VAD_AGGRESSIVENESS)
         self.D: int | None = None            # lag from a clip's t0 placement (samples), once found; the guess for the next clip
         self.state = "search"                # search (no filter yet) | place (filter known, this clip not aligned yet) | locked
-        self.s0: dict[int, int] = {}         # id(clip) -> sample index on the listener timeline where clip sample 0 sits
+        self.s0: dict[int, int] = {}         # Clip.key -> sample index on the listener timeline where clip sample 0 sits
         self.next_n = None                   # next block start the filter expects
         self.qn, self.qd = 1.0, 1.0          # energy-weighted running sums behind q (residual power over predicted-echo power)
         self.dt_hang = 0
@@ -397,9 +404,10 @@ class Pair:
         self.louder = False                  # this block's leftover was louder than the filter leaves of the toy (a second voice, perhaps)
         self.x_ring: collections.deque = collections.deque(maxlen=30)     # reference blocks, for the mismatch check
         self.d_ring: collections.deque = collections.deque(maxlen=30)     # mic blocks, same
+        self.e_ring: collections.deque = collections.deque(maxlen=30)     # the filter's leftover (before the suppressor), same
         self.audible = 0                     # blocks of this clip with audible echo, while placing
         self.eps = 0.0                       # relative clock rate error (samples per sample) of the talker's speaker vs this mic
-        self.anchor: dict[int, tuple] = {}   # id(clip) -> (n, extra delay at n)
+        self.anchor: dict[int, tuple] = {}   # Clip.key -> (n, extra delay at n)
         self.sum_m, self.n_m = 0.0, 0         # mic power while the clip is audibly playing (is the echo even there?)
         self.sum_d = self.sum_e = 0.0         # echo-audible power in / out while no child was detected: the clip's ERLE
         self.snap = None                     # (n, filter frequency response) at the start of the current drift measurement
@@ -424,6 +432,29 @@ class Pair:
         self.dt_hang, self.dt_run, self.run, self.voiced, self.audible = 0, 0, 0, 0, 0
         if forget:
             self.D = None
+
+
+def echo_share(pair: "Pair", n: int = 16, N: int = 512, hop: int = 256) -> float:
+    """How much of the filter's leftover over the last n blocks is the toy's own words: per bin, the coherence of the leftover
+    with the placed reference, weighted by the leftover's power over 300-3400 Hz. A child's voice is unrelated to what the toy
+    plays (near 0); echo the filter missed (misplaced, just locked, a speaker that fell silent) follows it (near 1)."""
+    if len(pair.e_ring) < 4:
+        return 0.0
+    e = np.concatenate(list(pair.e_ring)[-n:])
+    x = np.concatenate(list(pair.x_ring)[-n:])
+    if len(e) < N + hop:
+        return 0.0
+    w = np.hanning(N).astype(np.float32)
+    k = (len(e) - N) // hop + 1
+    idx = np.arange(N)[None, :] + hop * np.arange(k)[:, None]
+    E, X = np.fft.rfft(e[idx] * w, axis=1), np.fft.rfft(x[idx] * w, axis=1)
+    f = np.fft.rfftfreq(N, 1 / FS)
+    band = (f >= 300) & (f <= 3400)
+    see = np.mean(np.abs(E[:, band]) ** 2, axis=0)
+    sxx = np.mean(np.abs(X[:, band]) ** 2, axis=0)
+    sxe = np.mean(E[:, band] * np.conj(X[:, band]), axis=0)
+    msc = np.abs(sxe) ** 2 / (see * sxx + 1e-9)
+    return float(np.sum(see * msc) / (np.sum(see) + 1e-9))
 
 
 class PathStore:
@@ -592,7 +623,7 @@ class AecManager:
         return (clip.t0 - pair.l.c) * FS
 
     def _s0(self, pair: Pair, clip: Clip) -> int:
-        k = id(clip)
+        k = clip.key
         if k not in pair.s0:
             pair.s0[k] = int(round(self._base(pair, clip) + (pair.D if pair.D is not None else 0) - PRE))
         return pair.s0[k]
@@ -602,12 +633,12 @@ class AecManager:
         out = np.zeros(n1 - n0, np.float32)
         for c in clips:
             s0 = self._s0(pair, c)
-            if pair.eps == 0.0 and id(c) not in pair.anchor:
+            if pair.eps == 0.0 and c.key not in pair.anchor:
                 lo, hi = max(n0, s0), min(n1, s0 + c.n)
                 if lo < hi:
                     out[lo - n0:hi - n0] += c.pcm[lo - s0:hi - s0]
                 continue
-            n_a, d_a = pair.anchor.get(id(c), (s0, 0.0))            # extra delay (samples) = d_a + eps * (n - n_a)
+            n_a, d_a = pair.anchor.get(c.key, (s0, 0.0))            # extra delay (samples) = d_a + eps * (n - n_a)
             n = np.arange(n0, n1)
             p = (n - s0) - (d_a + pair.eps * (n - n_a))
             out += _cubic(c.pcm[: c.n], p)
@@ -640,13 +671,13 @@ class AecManager:
             if 0 <= k < clip.n - B and rms(clip.pcm[k:k + B]) > 300:
                 pair.sum_m += float(np.mean(pcm.astype(np.float32) ** 2))
                 pair.n_m += 1
-        if pair.state == "locked" and id(clip) not in pair.s0:
+        if pair.state == "locked" and clip.key not in pair.s0:
             pair.mdf.reset_history()
             pair.next_n = None
             if config.AEC_WARM and pair.D is not None and pair.q < 0.5 and lst.c is not None and clip.t0 is not None:
                 # warm start: same room, same lag as the last clip. Cancel from the first block; the narrow search below only
                 # checks the placement (and moves it if it differs). Until then the output is never worse than the raw mic.
-                pair.s0[id(clip)] = int(round(self._base(pair, clip) + pair.D - PRE))
+                pair.s0[clip.key] = int(round(self._base(pair, clip) + pair.D - PRE))
                 pair.verify, pair.verify_n = True, 0
                 pair.stats["warm"] = pair.stats.get("warm", 0) + 1
             else:
@@ -680,6 +711,7 @@ class AecManager:
         pair.res_ring.append((ns, e16, pair.louder))
         pair.x_ring.append(x)
         pair.d_ring.append(d)
+        pair.e_ring.append(e)
         out.pcm, out.cancelling = e16, pair.q < 0.6
         if config.AEC_RES:
             x3 = np.concatenate(list(pair.x_ring)[-3:]) if len(pair.x_ring) >= 3 else None
@@ -739,7 +771,7 @@ class AecManager:
         if verify:
             pair.verify = False
             if abs(lag - pair.D) > 6:                      # the clip sits somewhere else: move it, keep the filter
-                pair.s0[id(clip)] = int(round(base + lag - PRE))
+                pair.s0[clip.key] = int(round(base + lag - PRE))
                 pair.stats["warm_moved"] = pair.stats.get("warm_moved", 0) + 1
             else:                                          # a few samples off (even 1-2 ruin 4 kHz): let the filter find the shift that
                 self._fine_shift(pair)                     # removes the most of what was heard so far (measured, not guessed from a peak)
@@ -752,7 +784,7 @@ class AecManager:
         pair.D = lag
         pair.stats["lag_ms"] = lag / FS * 1000
         if local:
-            pair.s0[id(clip)] = int(round(base + lag - PRE))
+            pair.s0[clip.key] = int(round(base + lag - PRE))
             pair.state, pair.qn = "locked", max(pair.qn, 0.3 * pair.qd)
             pair.mdf.reset_history()
             pair.next_n = None
@@ -816,7 +848,11 @@ class AecManager:
         pair.py_hold = max(py, 0.85 * pair.py_hold)
         expected = pair.q * pair.py_hold * 1.5 + n2
         trusted = pair.q < 0.6
-        dt = trusted and pe > max(config.AEC_DT_RATIO ** 2 * expected, config.AEC_MIN_RMS ** 2)
+        # A second voice only adds to what the mic hears: a leftover louder than the mic itself is the filter adding echo (just
+        # locked on too little, or the toy's speaker fell silent mid-clip while its words are still subtracted), not a child.
+        # Both were the false cut-ins of a quiet run (live Dec 1). So the cut-in weighs the smaller of the two.
+        pv = min(pe, float(np.mean(d * d))) if config.AEC_CUT_MIC_CAP else pe
+        dt = trusted and pv > max(config.AEC_DT_RATIO ** 2 * expected, config.AEC_MIN_RMS ** 2)
         louder = trusted and pe > max(2.0 * expected, (0.5 * config.AEC_MIN_RMS) ** 2)    # a second voice may be starting: do not learn from it
         pair.louder = bool(dt or louder)
         if dt or louder:
@@ -863,6 +899,12 @@ class AecManager:
             pair.run = pair.voiced = 0
         if pair.run * 20 >= config.AEC_BARGE_MS and pair.voiced * 2 >= pair.run:
             if self._realign(pair, pair.run + 2):   # the toy was nudged, not the child talking: re-centre the filter, no cut
+                return None
+            coh = echo_share(pair)
+            pair.stats.setdefault("coh", []).append(round(coh, 3))
+            if config.AEC_CUT_COH and coh > config.AEC_CUT_COH:   # the leftover follows the toy's own words: echo the filter missed
+                pair.stats["coh_blocked"] = pair.stats.get("coh_blocked", 0) + 1
+                pair.run = pair.voiced = 0
                 return None
             pair.stats["barges"] += 1
             frames = self._from_onset(pair)
@@ -1000,13 +1042,13 @@ class AecManager:
         if abs(slope) < 4e-6 or abs(dtau) > 6:
             return
         for c in self._live_anchor_clips(pair):
-            n_a, d_a = pair.anchor.get(id(c), (self._s0(pair, c), 0.0))
-            pair.anchor[id(c)] = (ns, d_a + pair.eps * (ns - n_a))
+            n_a, d_a = pair.anchor.get(c.key, (self._s0(pair, c), 0.0))
+            pair.anchor[c.key] = (ns, d_a + pair.eps * (ns - n_a))
         pair.eps = float(np.clip(pair.eps + 0.8 * slope, -300e-6, 300e-6))
         pair.stats["drift_ppm"] = pair.eps * 1e6
 
     def _live_anchor_clips(self, pair: Pair):
-        return [c for cl in self.clips.values() for c in cl if id(c) in pair.s0]
+        return [c for cl in self.clips.values() for c in cl if c.key in pair.s0]
 
     def _dump_frame(self, lst, ns, arrival, pcm, cap=None):
         for talker, cl in self.clips.items():
