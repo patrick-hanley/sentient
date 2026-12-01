@@ -257,3 +257,21 @@ chunks, 1 thread.
 - Gate by TitaNet cosine to the enrolled voice (whole lines): clean 0.69, TV 10 dB 0.39, TV 0 dB 0.23, other voice 0.15-0.25. Fires on 4% / 15% / 32% of clean lines at
   T = 0.45 / 0.55 / 0.65 and on 74% / 91% / 100% of TV-10 lines; the voiceid.py "same voice" 0.69 would fire on 55% of clean lines.
 - All material is one synthetic voice through three mics: not yet a real child, a sibling, or a real TV.
+
+### Dec 1: voice lock on the Jetson (speed and memory, no audio)
+
+VoxLock int8 in streaming mode (80 ms chunks) on the Jetson's CPU, beside the running brain with round 10 loaded, capped at
+400 MB (`systemd-run -p MemoryMax=400M`) so it could not starve the brain:
+
+| Threads | Per 80 ms chunk | Delay after the last chunk | Extra RAM (peak process) |
+|---|---|---|---|
+| 1 | 125 ms (slower than real time) | grows without end | +108 MB (163 MB) |
+| 2 | 74 ms | 58 ms | +111 MB (166 MB) |
+| 3 | 57 ms | 49 ms | +111 MB (166 MB) |
+| 4 | 50 ms | 45 ms | +113 MB (170 MB) |
+
+fp16 is slower (242 ms per chunk on one thread) and larger (+156 MB). With 3 or 4 threads it kept up while llama.cpp wrote
+300-word replies; the replies took 8.5-8.8 s with and without it. Free RAM with round 10 loaded was 324-444 MB, so +111 MB
+fits. Still open before it is switched on: when to use the extracted voice (the speaker check cannot tell a TV from a second
+person; offline, extraction on every line was neutral on clean lines: 4 better, 5 worse of 141), enrolment through a toy mic,
+and real children's voices.
