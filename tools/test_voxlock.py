@@ -241,8 +241,8 @@ class VoxLockTests(unittest.TestCase):
             self.assertFalse(vl.enrolled)
             self.assertEqual(vl._enrol, None)
 
-    def test_the_voice_is_kept_in_ram_only_by_default(self):
-        self.assertFalse(config.VOXLOCK_PERSIST)
+    def test_the_voice_is_kept_on_disk_by_default(self):
+        self.assertTrue(config.VOXLOCK_PERSIST)
 
     def test_persist_off_writes_nothing(self):
         with tempfile.TemporaryDirectory() as d, patch.object(config, "VOXLOCK_PERSIST", False):

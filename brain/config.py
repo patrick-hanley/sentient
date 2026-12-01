@@ -394,7 +394,7 @@ VOXLOCK = os.environ.get("SENTIENT_VOXLOCK", "0") == "1"
 VOXLOCK_DIR = Path(os.environ.get("SENTIENT_VOXLOCK_DIR", OFFLINE / "voxlock"))    # enroll.onnx + chunk_int8.onnx
 VOXLOCK_THREADS = int(os.environ.get("SENTIENT_VOXLOCK_THREADS", "3"))             # 1 thread is too slow on the Jetson (RTF > 1)
 VOXLOCK_VOICE = DATA / "voxlock_voice.npz"       # the enrolled voice's conditioning tensors (no audio), mode 600; see voxlock_ears.py
-VOXLOCK_PERSIST = os.environ.get("SENTIENT_VOXLOCK_PERSIST", "0") == "1"           # 1 = keep the enrolled voice on disk (mode 600); RAM only until consent rules are set
+VOXLOCK_PERSIST = os.environ.get("SENTIENT_VOXLOCK_PERSIST", "1") == "1"           # the enrolled voice is kept on disk (mode 600, user OK Dec 1); 0 = RAM only
 VOXLOCK_WAIT_S = float(os.environ.get("SENTIENT_VOXLOCK_WAIT_S", "0.4"))           # the ears wait this long for the extracted audio, then use the plain
 VOXLOCK_MIN_RATIO = 0.25     # extracted speech quieter than this share of the plain = the voice was not found: plain audio is used
 VOXLOCK_BACKLOG = 12         # 80 ms chunks waiting (~1 s) before extraction gives up on this utterance (plain audio)

@@ -282,7 +282,8 @@ and real children's voices.
 thread (3 threads); the ears get the extracted audio, or the plain audio when the extractor is late, behind (over 1 s of
 chunks waiting), failed, or found no voice. Enrolment for tests: `POST /voxlock/enrol?toy=penny`, then the next ~3 s of
 speech on that mic. VoxLock needs the voice's conditioning tensors (about 10 MB, a spectrogram-like picture, no phase, not a
-recording); they stay in RAM unless `SENTIENT_VOXLOCK_PERSIST=1`.
+recording); they are kept on the brain (`brain/data/voxlock_voice.npz`, mode 600; the user agreed Dec 1) unless
+`SENTIENT_VOXLOCK_PERSIST=0`.
 
 Live (`docs/private/hearing/voxlock/vl.py`): 8 child lines (Mac, Samantha), clean and with a "TV" (Daniel, about 9 dB under)
 starting 0.6 s before the child, voice enrolled through Penny's mic from the same Mac voice:
