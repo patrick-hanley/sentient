@@ -141,6 +141,7 @@ MIN_SPEECH_MS = 500
 SHORT_HOLD_MS = int(os.environ.get("SENTIENT_SHORT_HOLD_MS", "1000"))   # speech under the minimum waits this long for more (a name before a comma)
 SYNC_WINDOW_S = 180.0        # clock offset of each toy: estimated from the pings of the last 3 minutes (follows crystal drift)
 MIN_SPEECH_BARGE_MS = 200    # right after the child talks over a toy: a bare "Stop!" (under half a second) must still be heard
+QUESTION_SHORT_S = float(os.environ.get("SENTIENT_QUESTION_SHORT_S", "8"))   # after a toy asks a question: a one-word answer counts for this long (0 = off)
 BARGE_SHORT_S = 4.0          # ...for this long after the cut
 MAX_UTTER_MS = 8000
 BARGE_IN = os.environ.get("SENTIENT_BARGE_IN", "1") != "0"   # the child talks over a toy: cut it, listen

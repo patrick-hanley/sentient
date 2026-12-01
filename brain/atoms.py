@@ -102,6 +102,7 @@ class AtomHub:
     monitor = None   # brain.spectrum.Monitor, set by main
     on_imu = None    # Director sets this: called (toy, event) for 'IMU <event>' from firmware 3.5+
     play_id, on_barge, _barged, _barge_toy, _barge_frames, _barge_live = 0, None, False, None, [], frozenset()
+    on_question = None
     talking = None   # class defaults so a hub built without __init__ (test doubles) still works
     aec = None       # brain.aec.AecManager: other toys' mics hear the talker, the brain subtracts it (docs/aec.md)
     mute_until = 0.0
@@ -127,6 +128,7 @@ class AtomHub:
         self.barge = BargeDetector()
         self.aec = AecManager(paths=PathStore(config.AEC_PATHS_FILE) if config.AEC_PERSIST else None) if config.AEC else None
         self.on_barge = None          # main wires the director: barge_in(toy)
+        self.on_question = None       # main wires the director: asked(toy), after a toy's line that ends in a question
         self._barged = False
         self._barge_toy, self._barge_frames, self._barge_live = None, [], set()
         self._play_lock = threading.Lock()
@@ -478,6 +480,13 @@ class AtomHub:
             self.said_log = collections.deque(maxlen=40)
         self.said_log.append((time.time(), toy, text))
 
+    def _asked(self, toy: str) -> bool:
+        """The toy's last words (noted in the last 30 s) end in a question."""
+        for t, who, text in reversed(getattr(self, "said_log", ())):
+            if who == toy:
+                return time.time() - t < 30 and text.rstrip(" \"')").endswith("?")
+        return False
+
     def play_line(self, toy: str, text: str, voices, **kw) -> float:
         """Fixed lines (fillers, canned scene): play from the Atom's own flash when stored there,
         otherwise synthesize and stream as usual."""
@@ -535,6 +544,11 @@ class AtomHub:
                     log.info("barge-in check: loudest other-mic moment was %.1fx the leakage (cut-in needs %.1fx)", self.barge.max_ratio, config.BARGE_RATIO)
                 self.talking = None
                 self.floor.agent_end(toy)
+                if self.on_question and not self._barged and self._asked(toy):
+                    try:
+                        self.on_question(toy)
+                    except Exception:  # noqa: BLE001
+                        log.exception("question handler failed")
                 if self.aec is not None:
                     for line in self.aec.finish(toy):
                         log.info(line)

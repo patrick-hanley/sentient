@@ -186,6 +186,7 @@ def make_handler(hub, eyes, director, rec, voices):
             elif u.path == "/calibrate" and q.get("toy") in config.TOYS:
                 return self._send(200 if hub.calibrate(q["toy"]) else 502, "stand the toy upright and still for 2 s")
             elif u.path == "/say" and q.get("toy") in config.TOYS and q.get("text"):
+                hub.note_said(q["toy"], q["text"])   # like every toy line: its own words, and whether it asked something
                 threading.Thread(target=hub.play, args=(q["toy"], voices.render(q["toy"], q["text"])), daemon=True).start()
             elif u.path == "/aec_trial" and hub.aec is not None and q.get("a") in config.TOYS and q.get("c") in config.TOYS:
                 # experiment (needs SENTIENT_AEC=1): toy `a` speaks `atext` through the normal path (echo canceller engaged),
@@ -396,6 +397,7 @@ def main():
     director.voiceid = voiceid.VoiceID()   # who is talking, by voice print (brain/voiceid.py); off if the model is missing
     hub.on_imu = director.on_imu
     hub.on_barge = director.barge_in
+    hub.on_question = director.asked
     for t in config.TOY_ORDER:
         segs[t] = Segmenter(t, director.utter_q)
         segs[t].on_pause = director.ears_pause     # the ears start on the words during the closing pause

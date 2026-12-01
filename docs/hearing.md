@@ -216,3 +216,19 @@ synthetic voice.
 **End of turn (Smart Turn v3.2, 8 MB, `tools/hearing/smart_turn.py`): cannot be judged with `say`.** It gives "finished" 0.89-0.97 to
 fragments like "Can you tell me about the", because `say` ends every fragment with a falling tone; only "So then, um" scored
 low (0.02). Its features match Whisper's extractor to 4e-6 and it runs in ~80 ms. Waits for a real voice.
+
+
+## Dec 1: one-word answers after a toy's question
+
+A lone "Yes." has 190-480 ms of voice (median 340), under `MIN_SPEECH_MS` (500): offline (`tools/hearing/one_word.py`, 42
+answers x 4 `say` voices, toy-mic level and room noise) the segmenter dropped 156 of 168. `SHORT_HOLD_MS` does not rescue a
+lone word (it only waits for more). Lowering the minimum everywhere is not an option: at 200 ms every cough and scrape opens
+an utterance (`tools/hearing/one_word_noise.py`).
+
+Now, for `QUESTION_SHORT_S` (8 s) after a toy's line that ends in "?", a short utterance counts (the 200 ms minimum used
+after a cut-in), and "uh-huh" / "mhm" in that window is taken as "Yes." instead of ignored as a noise. Offline at 200 ms:
+8 of 168 dropped, 145 right; yes and no were never confused (the misses: "ten" as "seven", "more" as "no", "dog" as "job").
+
+Live (`docs/private/hearing/oneword/ask.sh`: a toy asks, the Mac answers one word 1.2 s after it stops; 10 questions):
+answers taken 10/10 with the window, 0/10 without. Plan and next steps (answer snapping by question type, a one-word
+cut-in while a toy talks): `docs/private/plans/one-word.md`.

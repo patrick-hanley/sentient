@@ -668,6 +668,32 @@ class InputTests(unittest.TestCase):
             seg.feed(np.zeros(320, np.int16))
         self.assertTrue(out.empty())
 
+    def test_a_one_word_answer_after_a_toy_asks_counts(self):
+        """156 of 168 one-word answers after a question were dropped under MIN_SPEECH_MS (offline, Dec 1)."""
+        def yes(seg):
+            seg.vad = types.SimpleNamespace(is_speech=lambda pcm, _: np.frombuffer(pcm, np.int16).any())
+            for n, loud in ((17, True), (config.SHORT_HOLD_MS // 20 + 5, False)):   # "Yes." 0.34 s, then quiet
+                for _ in range(n):
+                    seg.feed(np.full(320, 4000 if loud else 0, np.int16))
+        out = queue.Queue()
+        yes(Segmenter("penny", out))
+        self.assertTrue(out.empty(), "with no question asked a lone blip stays dropped")
+        out = queue.Queue()
+        seg = Segmenter("penny", out)
+        d = object.__new__(Director)
+        d.segs = {"penny": seg}
+        d.asked("dyno")
+        yes(seg)
+        self.assertFalse(out.empty())
+
+    def test_the_hub_knows_when_a_toys_last_words_were_a_question(self):
+        hub = object.__new__(AtomHub)
+        hub.note_said("dyno", "What is your favourite colour?")
+        self.assertTrue(hub._asked("dyno"))
+        hub.note_said("dyno", "I like blue.")
+        self.assertFalse(hub._asked("dyno"))
+        self.assertFalse(hub._asked("sage"))
+
     def test_endpoint_profiles_and_host_frame_timestamps(self):
         for profile, end_ms in (("responsive",400), ("patient",700)):
             config.apply_latency_profile(profile)

@@ -30,6 +30,7 @@ NAMES = {k: t["name"].upper() for k, t in config.TOYS.items()}
 HALLUCINATIONS = {"", "you", "thank you", "thanks", "thanks for watching", "thank you for watching", "bye",
                   "blank_audio", "silence", "music", "applause", "subtitles by the amaraorg community"}
 # what the ears write for a cough, a click or a hum: not words, no reply
+YES_SOUNDS = {"uh huh", "uhhuh", "mhm", "mm hmm", "mmhmm", "mhmm"}
 NOT_WORDS = {"", "mm", "mhm", "hmm", "hm", "uh", "um", "ah", "oh", "eh", "huh", "mmm", "uh huh"}
 # "<DYNO>: ..." too: with no earlier turn to copy, a fine-tuned model wrote the format's own angle brackets (live Nov 28)
 LINE = re.compile(r"^\s*[*#\-\s]*<?(HEARD|" + "|".join(NAMES.values()) + r")>?\s*[*]*\s*:\s*(.*)$", re.I)
@@ -619,6 +620,16 @@ class Director:
             s.short_until = time.monotonic() + config.BARGE_SHORT_S
         self.interrupt()
 
+    def asked(self, toy: str):
+        """A toy just asked the child something. The answer is often one word ("Yes!", "Blue."), under MIN_SPEECH_MS of
+        voice: 156 of 168 such answers were dropped by the segmenter (offline, tools/hearing/one_word.py, Dec 1). For
+        QUESTION_SHORT_S a short utterance counts, as after a cut-in."""
+        if config.QUESTION_SHORT_S <= 0:
+            return
+        self._asked_until = time.time() + config.QUESTION_SHORT_S
+        for s in self.segs.values():
+            s.short_until = max(s.short_until, time.monotonic() + config.QUESTION_SHORT_S)
+
     def interrupt(self):
         """Parent's 'stop everything now': cut every toy's speech and drop the rest of the running reply."""
         self._gen += 1
@@ -1070,6 +1081,8 @@ class Director:
                         stt, said = None, ""
                 hears = self.llm.hears_audio and not stt
                 if stt:
+                    if re.sub(r"[^a-z ]", "", said.lower().replace("-", " ")).strip() in YES_SOUNDS and time.time() < getattr(self, "_asked_until", 0.0):
+                        said = "Yes."   # "uh-huh" right after a toy's question is an answer, not a noise
                     if not said.strip() or re.sub(r"[^a-z ]", "", said.lower()).strip() in NOT_WORDS:
                         log.info("ignored non-speech")
                         status = "ignored_non_speech"
