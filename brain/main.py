@@ -204,6 +204,20 @@ def make_handler(hub, eyes, director, rec, voices):
                 if r.get("frame"):
                     r["frame"] = base64.b64encode(r["frame"]).decode()
                 return self._send(409 if "error" in r else 200, json.dumps(r), "application/json")
+            elif u.path.startswith("/voxlock/"):
+                vl = getattr(director, "voxlock", None)
+                if vl is None:
+                    return self._send(409, "voice lock is off (SENTIENT_VOXLOCK=1)")
+                act = u.path.split("/")[2]
+                if act == "enrol" and q.get("wav"):       # a 16 kHz mono 16-bit WAV on the brain
+                    return self._send(200 if vl.enrol_wav(q["wav"]) else 500, json.dumps(vl.status()), "application/json")
+                if act == "enrol" and (q.get("toy") in config.TOYS or not q.get("toy")):   # the next speech on that toy's mic (any if none)
+                    vl.enrol_next(q.get("toy"))
+                elif act == "wipe":
+                    vl.wipe()
+                elif act != "status":
+                    return self._send(404, "enrol?toy=X | enrol?wav=PATH | wipe | status")
+                return self._send(200, json.dumps(vl.status()), "application/json")
             elif u.path == "/enroll":
                 return self._send(200, enroll_live(rec, hub, q.get("toy", "sage"), q.get("name", "").strip(),
                                                    q.get("pet") == "1"))
@@ -394,6 +408,10 @@ def main():
     director.ears = ears                                         # ...and the opening line, read before the model is asked
     director.stt = hear.Ears()                                   # the child's words, written down before the model is asked (brain/hear.py)
     ears.stt = director.stt                                      # story mode writes its words down with the same ears
+    director.voxlock = None
+    if config.VOXLOCK:                     # voice lock: lazy; imports voxlock only now, and loads only once a voice is enrolled
+        from .voxlock_ears import VoxLockEars
+        director.voxlock = VoxLockEars()
     director.voiceid = voiceid.VoiceID()   # who is talking, by voice print (brain/voiceid.py); off if the model is missing
     hub.on_imu = director.on_imu
     hub.on_barge = director.barge_in
@@ -401,6 +419,8 @@ def main():
     for t in config.TOY_ORDER:
         segs[t] = Segmenter(t, director.utter_q)
         segs[t].on_pause = director.ears_pause     # the ears start on the words during the closing pause
+        if director.voxlock is not None:
+            director.voxlock.attach(segs[t])       # voice lock (off by default)
     eyes.on_seen = director.on_seen
     eyes.hold = lambda: director.busy or director.paused
     voices.busy = lambda: director.busy

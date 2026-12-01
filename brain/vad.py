@@ -27,6 +27,7 @@ class Utterance:
     arbitrated: float | None = None
     speech_ms: float = 0.0   # first voiced pre-roll to last voiced frame, host clock
     start_mono: float | None = None   # monotonic onset of the first voiced frame; the metrics' response latency starts here
+    extraction: object = None         # voxlock_ears.Take: this line with other voices taken out (voice lock, off by default)
 
 
 class Segmenter:
@@ -37,6 +38,8 @@ class Segmenter:
         self.level = 0.0
         self.story_until = 0.0    # monotonic: until then the child is reading a story (a longer pause ends a sentence)
         self.short_until = 0.0    # monotonic: until then (the child just cut a toy off) a very short utterance counts
+        self.lock = None          # voxlock_ears.VoxLockEars (voice lock), or None
+        self.take = None          # its Take for the utterance in progress
         self.on_pause = None      # called once when the speaker pauses (config.EARS_EARLY_MS): the ears start on the words so far
         self.reset()
 
@@ -48,6 +51,12 @@ class Segmenter:
         self.voiced = 0
         self.voiced_rms = 0.0
         self.silence = 0
+        if getattr(self, "take", None) is not None:    # a line abandoned half way: the extractor is free for the next one
+            try:
+                self.take.abort()
+            except Exception:  # noqa: BLE001
+                pass
+        self.take = None
 
     def feed(self, pcm: np.ndarray):
         if len(pcm) != 320:
@@ -70,8 +79,15 @@ class Segmenter:
                 self.start_mono = self.last_voiced_received - len(self.pre) * FRAME_MS / 1000
                 h = list(self.hist)   # onset = first voiced frame still in the detection window (the pre-roll also holds silence)
                 self.onset_mono = self.last_voiced_received - (len(h) - h.index(True)) * FRAME_MS / 1000 if True in h else self.start_mono
+                if self.lock is not None:   # voice lock: extraction runs only while a line is being heard
+                    self.take = self.lock.begin(self.toy, self.buf)
             return
         self.buf.append(pcm)
+        if self.take is not None:
+            try:
+                self.take.push(pcm)
+            except Exception:  # noqa: BLE001 - a head start only: never in the way of the utterance itself
+                self.take = None
         if speech:
             self.last_voiced_received = time.monotonic()
             self.voiced += 1
@@ -93,12 +109,21 @@ class Segmenter:
         if ((quiet_ms >= (config.STORY_END_SILENCE_MS if time.monotonic() < self.story_until else config.END_SILENCE_MS)
                 and (enough or quiet_ms >= config.SHORT_HOLD_MS))
                 or len(self.buf) * FRAME_MS >= config.MAX_UTTER_MS):
+            ext = None
+            if self.take is not None:
+                try:
+                    ext = self.take.finish() if enough else self.take.abort()
+                except Exception:  # noqa: BLE001
+                    ext = None
+                if not enough:
+                    ext = None
+                self.take = None
             if enough:
                 pcm_all = np.concatenate(self.buf[: len(self.buf) - max(0, self.silence - 10)])
                 self.out.put(Utterance(self.toy, self.start, time.time(), pcm_all,
                                        self.voiced_rms / max(1, self.voiced),
                                        self.last_voiced_received, time.monotonic(), None,
-                                       (self.last_voiced_received - self.start_mono) * 1000, self.onset_mono))
+                                       (self.last_voiced_received - self.start_mono) * 1000, self.onset_mono, ext))
             self.reset()
 
 log = logging.getLogger("vad")
@@ -152,6 +177,8 @@ def arbitrate(first: Utterance, q: "queue.Queue[Utterance]", expected_toys=None,
     for u in pool:   # the first of equally loud copies, as before
         if len(u.pcm) >= need and (best is None or u.rms > best.rms):
             best = u
+    if best is not None and best.extraction is None:   # the extractor ran on one mic only: its copy of the same line serves
+        best.extraction = next((u.extraction for u in copies if u.extraction is not None), None)
     return best
 
 

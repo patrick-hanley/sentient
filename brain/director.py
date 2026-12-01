@@ -423,6 +423,7 @@ class Director:
         self._variant = {}                         # (toy, key) -> last variant used, so a repeat is not word for word
         self.active_trace = None
         self.voiceid = None                        # brain.voiceid.VoiceID, set by main (who is talking, by voice)
+        self.voxlock = None                        # brain.voxlock_ears.VoxLockEars when SENTIENT_VOXLOCK=1 (voice lock, off by default)
         self._vox_cand: dict = {}                  # entry id -> voice prints waiting for agreement (RAM only, see _learn_voice)
         self._vox_t: dict = {}                     # entry id -> when a print was last learned (rate limit)
         self.last_trace = {}
@@ -729,6 +730,9 @@ class Director:
                 continue
             if self.paused:
                 continue
+            vl = getattr(self, "voxlock", None)
+            if vl is not None and vl.offer(u):     # a voice is being enrolled (test endpoint): not a turn
+                continue
             c = getattr(self, "_cut", None)
             if c and u.end > c[2] - 1.0:
                 self._cut = None
@@ -774,7 +778,7 @@ class Director:
         again = int(max(0.0, first.end - u.start) * config.SAMPLE_RATE)
         rest = u.pcm[min(again, max(0, len(u.pcm) - int(0.3 * config.SAMPLE_RATE))):]
         u = dataclasses.replace(u, toy=first.toy, start=first.start, pcm=np.concatenate([first.pcm, gap, rest]),
-                                rms=max(first.rms, u.rms), speech_ms=first.speech_ms + u.speech_ms)
+                                rms=max(first.rms, u.rms), speech_ms=first.speech_ms + u.speech_ms, extraction=None)
         u.continued = True
         log.info("the child went on: two parts answered as one turn (%.1fs)", len(u.pcm) / config.SAMPLE_RATE)
         return u
@@ -857,11 +861,17 @@ class Director:
             return
         e = {"toy": seg.toy, "start": seg.start, "voiced": seg.last_voiced_received, "done": threading.Event(), "text": None}
         pcm = np.concatenate(seg.buf)
+        take = None
+        if getattr(seg, "take", None) is not None:      # voice lock: the words so far with other voices taken out
+            try:
+                take = seg.take.checkpoint()
+            except Exception:  # noqa: BLE001
+                log.exception("voice lock checkpoint failed")
         self._early = e
 
         def run():
             try:
-                e["text"] = self._names(nonspeech.clean(stt.transcribe(pcm)))
+                e["text"] = self._names(nonspeech.clean(stt.transcribe(self._locked(take, pcm))))
             except Exception:  # noqa: BLE001
                 log.exception("early ears failed")
             finally:
@@ -879,7 +889,20 @@ class Director:
             if (abs(late) < 0.03 if e["toy"] == utt.toy else -0.1 < late < 0.6):
                 if e["done"].wait(1.5) and e["text"] is not None:
                     return e["text"]
-        return self._names(nonspeech.clean(self.stt.transcribe(utt.pcm)))
+        return self._names(nonspeech.clean(self.stt.transcribe(self._locked(getattr(utt, "extraction", None), utt.pcm))))
+
+    @staticmethod
+    def _locked(take, pcm):
+        """Voice lock (brain/voxlock_ears.py, off by default): the audio with other voices taken out, or the plain audio when there
+        is none, it came late, failed or found no voice."""
+        if take is None:
+            return pcm
+        try:
+            y = take.audio(pcm)
+        except Exception:  # noqa: BLE001
+            log.exception("voice lock failed, plain audio")
+            return pcm
+        return pcm if y is None else y
 
     @staticmethod
     def _names(text: str) -> str:

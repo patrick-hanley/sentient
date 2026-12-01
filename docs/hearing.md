@@ -275,3 +275,25 @@ fp16 is slower (242 ms per chunk on one thread) and larger (+156 MB). With 3 or 
 fits. Still open before it is switched on: when to use the extracted voice (the speaker check cannot tell a TV from a second
 person; offline, extraction on every line was neutral on clean lines: 4 better, 5 worse of 141), enrolment through a toy mic,
 and real children's voices.
+
+### Dec 1: voice lock live on the toys (behind `SENTIENT_VOXLOCK=1`, off by default)
+
+`brain/voxlock_ears.py`: while a mic's segmenter is inside a line, its audio goes through VoxLock in 80 ms chunks on a worker
+thread (3 threads); the ears get the extracted audio, or the plain audio when the extractor is late, behind (over 1 s of
+chunks waiting), failed, or found no voice. Enrolment for tests: `POST /voxlock/enrol?toy=penny`, then the next ~3 s of
+speech on that mic. VoxLock needs the voice's conditioning tensors (about 10 MB, a spectrogram-like picture, no phase, not a
+recording); they stay in RAM unless `SENTIENT_VOXLOCK_PERSIST=1`.
+
+Live (`docs/private/hearing/voxlock/vl.py`): 8 child lines (Mac, Samantha), clean and with a "TV" (Daniel, about 9 dB under)
+starting 0.6 s before the child, voice enrolled through Penny's mic from the same Mac voice:
+
+| | Off | On (1st run) | On (2nd run) |
+|---|---|---|---|
+| Clean: words wrong / exact | 2.1% / 7 of 8 | 2.1% / 7 of 8 | 7.1% / 6 of 8 |
+| TV under the child: words wrong / exact | 60.3% / 0 of 8 | 52.7% / 1 of 8 | 19.3% / 5 of 8 |
+
+In the 1st run the extractor fell behind on 7 lines (plain audio used) right after the model was loaded; in the 2nd it kept up
+(57-68 ms per 80 ms chunk, one line late). The clean miss: "Dyno, what do dinosaurs eat?" heard as "Dyno, what do Dyno?".
+**Memory is the blocker:** with round 10 loaded and voice lock on, free RAM fell to 76 MB and swap rose to 2.1 GB (the Jetson
+hung once at a similar point). Before it can be on by default: a smaller LLM footprint or the extractor on the GPU, a real
+child's voice, and a decision on keeping the voice tensors.
