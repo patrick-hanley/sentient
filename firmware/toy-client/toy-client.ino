@@ -41,6 +41,7 @@
 #include <WiFi.h>
 #include <WiFiUdp.h>
 #include <Preferences.h>
+#include <driver/i2s_std.h>
 #include <Wire.h>
 #include <esp_camera.h>
 #include <esp_http_server.h>
@@ -60,7 +61,7 @@ struct WifiCred { const char* ssid; const char* pass; int channel = 0; };  // ch
 #include "secrets.h"
 static constexpr uint16_t BRAIN_PORT = 5005;
 static constexpr uint16_t ATOM_PORT  = 5006;
-static constexpr const char* FW_VERSION = "toy-client-3.10";
+static constexpr const char* FW_VERSION = "toy-client-3.11-probe";
 
 // ---------- GC0308 camera pins — AtomS3R-CAM ----------
 #define CAM_SIOD   12
@@ -433,6 +434,66 @@ static esp_err_t mic_handler(httpd_req_t* req) {
   return httpd_resp_send(req, msg, strlen(msg));
 }
 
+// 3.11-probe: POST /reg?addr=0x18&reg=0x44[&val=0x58] : raw codec I2C access (read back after a write; no val = read only).
+static esp_err_t reg_handler(httpd_req_t* req) {
+  char q[96], a[12], r[12], v[12];
+  if (httpd_req_get_url_query_str(req, q, sizeof(q)) != ESP_OK || httpd_query_key_value(q, "addr", a, sizeof(a)) != ESP_OK ||
+      httpd_query_key_value(q, "reg", r, sizeof(r)) != ESP_OK) {
+    httpd_resp_send_err(req, HTTPD_400_BAD_REQUEST, "addr reg [val]");
+    return ESP_FAIL;
+  }
+  uint8_t ad = strtol(a, nullptr, 0), rg = strtol(r, nullptr, 0);
+  bool wr = httpd_query_key_value(q, "val", v, sizeof(v)) == ESP_OK;
+  m5gfx::i2c::i2c_temporary_switcher_t sw(1, GPIO_NUM_38, GPIO_NUM_39);
+  if (wr) m5gfx::i2c::writeRegister8(1, ad, rg, (uint8_t)strtol(v, nullptr, 0), 0, 100000);
+  auto rb = m5gfx::i2c::readRegister8(1, ad, rg, 100000);
+  sw.restore();
+  char msg[48];
+  if (rb.has_value()) snprintf(msg, sizeof(msg), "OK 0x%02X[0x%02X]=0x%02X", ad, rg, rb.value());
+  else snprintf(msg, sizeof(msg), "READ FAILED");
+  return httpd_resp_send(req, msg, strlen(msg));
+}
+
+// 3.11-probe: full-duplex loopback probe. POST /loopprobe?secs=1..6&vol=0..255&clip=NAME runs on the loop task (so it never races
+// the mic): M5's mic and speaker are stopped, one TX+RX I2S pair runs on the codec's port, the clip is played through it with the
+// ES8311 reg 0x44 loopback on, and L (mic), R (DAC tap) and X (the words written to the DAC) are captured.
+// GET /loopdump returns them as interleaved int16 L,R,X at 16 kHz. Always ends with the normal mic restored.
+static volatile bool lp_req = false, lp_done = true;
+static int       lp_secs = 5, lp_vol = 100;
+static int16_t*  lp_buf = nullptr;            // PSRAM: frames * 3 int16 (L, R, X)
+static size_t    lp_frames = 0;
+static char      lp_info[400] = "none";
+
+static esp_err_t loopprobe_handler(httpd_req_t* req) {
+  char name[48] = "hello";
+  char q[96], v[48];
+  if (httpd_req_get_url_query_str(req, q, sizeof(q)) == ESP_OK && httpd_query_key_value(q, "clip", v, sizeof(v)) == ESP_OK) strlcpy(name, v, sizeof(name));
+  int secs = query_int(req, "secs", 5), vol = query_int(req, "vol", 100);
+  if (secs < 1 || secs > 6 || vol < 0 || vol > 255 || !lp_done) { httpd_resp_send_err(req, HTTPD_400_BAD_REQUEST, "secs=1..6 vol=0..255 (or busy)"); return ESP_FAIL; }
+  take_buf();
+  size_t got = load_clip(name);
+  if (!got) { rx_busy = false; httpd_resp_send_err(req, HTTPD_404_NOT_FOUND, "no such clip"); return ESP_FAIL; }
+  play_len = got;
+  lp_secs = secs; lp_vol = vol; lp_done = false; lp_req = true;
+  uint32_t limit = millis() + (secs + 12) * 1000;
+  while (!lp_done && millis() < limit) delay(10);
+  rx_busy = false;
+  httpd_resp_set_type(req, "text/plain");
+  return httpd_resp_send(req, lp_info, strlen(lp_info));
+}
+
+static esp_err_t loopdump_handler(httpd_req_t* req) {
+  if (!lp_buf || !lp_frames) { httpd_resp_send_err(req, HTTPD_404_NOT_FOUND, "no probe"); return ESP_FAIL; }
+  httpd_resp_set_type(req, "application/octet-stream");
+  size_t total = lp_frames * 3 * 2, off = 0;
+  while (off < total) {
+    size_t n = total - off < 8192 ? total - off : 8192;
+    if (httpd_resp_send_chunk(req, (const char*)lp_buf + off, n) != ESP_OK) return ESP_FAIL;
+    off += n;
+  }
+  return httpd_resp_send_chunk(req, nullptr, 0);
+}
+
 static esp_err_t volume_handler(httpd_req_t* req) {
   int v = query_int(req, "v", -1);
   if (v < 0 || v > 255) { httpd_resp_send_err(req, HTTPD_400_BAD_REQUEST, "v=0..255"); return ESP_FAIL; }
@@ -541,7 +602,7 @@ static void start_http() {
   httpd_config_t cfg = HTTPD_DEFAULT_CONFIG();
   cfg.server_port = 80;
   cfg.recv_wait_timeout = 10;
-  cfg.max_uri_handlers = 12;
+  cfg.max_uri_handlers = 16;
   cfg.stack_size = 16384;   // default 4 KB overflowed in the clip handlers (stack canary panic)
   httpd_handle_t server = nullptr;
   if (httpd_start(&server, &cfg) != ESP_OK) { Serial.println("HTTP server FAILED"); return; }
@@ -565,6 +626,12 @@ static void start_http() {
   httpd_register_uri_handler(server, &cpl);
   httpd_register_uri_handler(server, &cls);
   httpd_register_uri_handler(server, &clr);
+  httpd_uri_t reg = { "/reg",       HTTP_POST, reg_handler,        nullptr };
+  httpd_register_uri_handler(server, &reg);
+  httpd_uri_t lpp = { "/loopprobe", HTTP_POST, loopprobe_handler,  nullptr };
+  httpd_uri_t lpd = { "/loopdump",  HTTP_GET,  loopdump_handler,   nullptr };
+  httpd_register_uri_handler(server, &lpp);
+  httpd_register_uri_handler(server, &lpd);
 }
 
 // ---------- Wi-Fi ----------
@@ -790,6 +857,118 @@ static void do_playback() {
   }
 }
 
+
+// ---------- 3.11-probe: duplex loopback ----------
+static uint8_t reg_read(uint8_t addr, uint8_t reg) {
+  m5gfx::i2c::i2c_temporary_switcher_t sw(1, GPIO_NUM_38, GPIO_NUM_39);
+  auto v = m5gfx::i2c::readRegister8(1, addr, reg, 100000);
+  sw.restore();
+  return v.has_value() ? v.value() : 0xEE;
+}
+
+static void loop_probe_run() {
+  playing = true;
+  static const Reg DUPLEX_REGS[] = {{0x18,0x00,0x80},{0x18,0x01,0xBF},{0x18,0x02,0x18},{0x18,0x0D,0x01},{0x18,0x0E,0x02},
+                                    {0x18,0x12,0x00},{0x18,0x13,0x10},{0x18,0x14,0x10},{0x18,0x17,0xFF},{0x18,0x1C,0x6A},
+                                    {0x18,0x32,0xFF},{0x18,0x37,0x08},{0x18,0x44,0x58}};
+  static const Reg ARM[] = {{0x18,0x0D,0x01}};
+  Reg regs[NREGS(DUPLEX_REGS)];
+  memcpy(regs, DUPLEX_REGS, sizeof(regs));
+  regs[7].val = 0x10 | (mic_pga > 10 ? 10 : mic_pga);
+  regs[8].val = mic_vol;
+  regs[9].val = mic_hpf;
+  size_t nf = (size_t)lp_secs * SAMPLE_RATE;
+  free(lp_buf);
+  lp_buf = (int16_t*)ps_calloc(nf * 3, 2);
+  lp_frames = 0;
+  i2s_chan_handle_t tx = nullptr, rx = nullptr;
+  const char* stage = "alloc";
+  int64_t t_first = 0; size_t n0 = 0, tx_done = 0, rx_done = 0, rx_short = 0;
+  uint8_t r44 = 0xEE, r01 = 0xEE;
+  if (lp_buf) {
+    while (M5.Mic.isRecording()) M5.delay(1);
+    M5.Mic.end(); M5.Speaker.end();
+    stage = "channel";
+    i2s_port_t port = (i2s_port_t)M5.Speaker.config().i2s_port;
+    i2s_chan_config_t cc = I2S_CHANNEL_DEFAULT_CONFIG(port, I2S_ROLE_MASTER);
+    cc.dma_desc_num = 6; cc.dma_frame_num = FRAME; cc.auto_clear = true;
+    esp_err_t e = i2s_new_channel(&cc, &tx, &rx);
+    if (e == ESP_OK) {
+      stage = "init";
+      i2s_std_config_t sc;
+      memset(&sc, 0, sizeof(sc));
+      sc.clk_cfg.clk_src = I2S_CLK_SRC_DEFAULT;
+      sc.clk_cfg.sample_rate_hz = SAMPLE_RATE;
+      sc.clk_cfg.mclk_multiple = I2S_MCLK_MULTIPLE_256;
+      sc.slot_cfg.data_bit_width = I2S_DATA_BIT_WIDTH_16BIT;
+      sc.slot_cfg.slot_bit_width = I2S_SLOT_BIT_WIDTH_16BIT;
+      sc.slot_cfg.slot_mode = I2S_SLOT_MODE_STEREO;
+      sc.slot_cfg.slot_mask = I2S_STD_SLOT_BOTH;
+      sc.slot_cfg.ws_width = 16;
+      sc.slot_cfg.ws_pol = false;
+      sc.slot_cfg.bit_shift = true;
+      sc.slot_cfg.left_align = true;
+      sc.slot_cfg.big_endian = false;
+      sc.slot_cfg.bit_order_lsb = false;
+      sc.gpio_cfg.mclk = I2S_GPIO_UNUSED;
+      sc.gpio_cfg.bclk = GPIO_NUM_8; sc.gpio_cfg.ws = GPIO_NUM_6;
+      sc.gpio_cfg.dout = GPIO_NUM_5; sc.gpio_cfg.din = GPIO_NUM_7;
+      e = i2s_channel_init_std_mode(tx, &sc);
+      if (e == ESP_OK) e = i2s_channel_init_std_mode(rx, &sc);
+      if (e == ESP_OK) { stage = "enable"; e = i2s_channel_enable(rx); }
+      if (e == ESP_OK) e = i2s_channel_enable(tx);
+      if (e == ESP_OK) {
+        stage = "run";
+        regs_write(regs, NREGS(regs));
+        if (has_amp_expander) regs_write(AMP_WRITE, NREGS(AMP_WRITE));
+        static int16_t rxb[FRAME * 2], txb[FRAME * 2];
+        const float g = (lp_vol / 100.0f) * (lp_vol / 100.0f);
+        size_t xi = 0;                                    // next clip sample to send
+        uint32_t t0 = millis();
+        while (rx_done < nf) {
+          size_t got = 0, want = (nf - rx_done < FRAME ? nf - rx_done : FRAME);
+          if (i2s_channel_read(rx, rxb, want * 4, &got, 200) != ESP_OK || got < want * 4) { ++rx_short; got = got / 4 * 4; }
+          size_t gf = got / 4;
+          for (size_t i = 0; i < gf; ++i) { lp_buf[(rx_done + i) * 3] = rxb[2 * i]; lp_buf[(rx_done + i) * 3 + 1] = rxb[2 * i + 1]; }
+          if (millis() - t0 > 20 && millis() - t0 < 140 && ((millis() - t0) % 30) < 22) regs_write(ARM, 1);   // re-arm the capture path
+          // start the clip once ~250 ms of silence are in; one chunk per read after that
+          if (rx_done >= SAMPLE_RATE / 4 && (xi < play_len || tx_done < rx_done + 4 * FRAME)) {
+            for (size_t i = 0; i < FRAME; ++i) {
+              int32_t x = 0;
+              if (xi + i < play_len) { x = (int32_t)(play_buf[xi + i] * g); x = x > 32767 ? 32767 : x < -32768 ? -32768 : x; }
+              txb[2 * i] = txb[2 * i + 1] = (int16_t)x;
+            }
+            if (!t_first) { t_first = esp_timer_get_time(); n0 = rx_done; }
+            size_t wr = 0;
+            i2s_channel_write(tx, txb, sizeof(txb), &wr, 200);
+            for (size_t i = 0; i < FRAME; ++i) {
+              size_t at = n0 + (xi + i);
+              if (at < nf) lp_buf[at * 3 + 2] = txb[2 * i];
+            }
+            xi += FRAME; tx_done += FRAME;
+          }
+          rx_done += gf;
+          if (gf == 0) delay(2);
+        }
+        r44 = reg_read(0x18, 0x44); r01 = reg_read(0x18, 0x01);
+        stage = "done";
+      }
+    }
+    if (tx) { i2s_channel_disable(tx); i2s_del_channel(tx); }
+    if (rx) { i2s_channel_disable(rx); i2s_del_channel(rx); }
+    if (has_amp_expander) { static const Reg off[] = {{0x43,0x05,0x00}}; regs_write(off, 1); }
+    lp_frames = nf;
+  }
+  mic_on();                                               // the toy is never left deaf
+  { static const Reg loop_off[] = {{0x18,0x44,0x00}}; regs_write(loop_off, 1); }   // M5's 0x00=0x80 does not clear it
+  uint8_t r44_after = reg_read(0x18, 0x44);
+  snprintf(lp_info, sizeof(lp_info), "OK stage=%s frames=%u vol=%d n0=%u t_first_us=%lld rx_short=%u reg44_during=0x%02X reg01_during=0x%02X reg44_after=0x%02X clip_samples=%u",
+           stage, (unsigned)nf, lp_vol, (unsigned)n0, (long long)t_first, (unsigned)rx_short, r44, r01, r44_after, (unsigned)play_len);
+  Serial.println(lp_info);
+  playing = false;
+  lp_done = true;
+}
+
 static void stream_mic() {
   if (!M5.Mic.isEnabled()) { delay(5); return; }
   int16_t* slot = &mic_ring[ring_idx * FRAME * 2];
@@ -961,6 +1140,7 @@ void loop() {
   }
 
   if (ota_reboot) { delay(500); ESP.restart(); }
+  if (lp_req) { lp_req = false; loop_probe_run(); }
   if (play_pending) do_playback();
   stream_mic();
 
