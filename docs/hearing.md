@@ -232,3 +232,28 @@ after a cut-in), and "uh-huh" / "mhm" in that window is taken as "Yes." instead 
 Live (`docs/private/hearing/oneword/ask.sh`: a toy asks, the Mac answers one word 1.2 s after it stops; 10 questions):
 answers taken 10/10 with the window, 0/10 without. Plan and next steps (answer snapping by question type, a one-word
 cut-in while a toy talks): `docs/private/plans/one-word.md`.
+
+
+## Dec 1: VoxLock offline, streaming (`tools/hearing/voxlock_eval.py`)
+
+Plan: `docs/private/plans/voice-lock.md` section 6. VoxLock int8 (HF `arbazsiddiqui/voxlock` rev 2413b292, `onnx/v2/enroll.onnx` 21 MB +
+`chunk_int8.onnx` 57 MB), ORT CPU on the Mac (i7-9750H), then Parakeet through `brain/hear.py`. 47 lines in the toys' own mic
+recordings, enrolled from 3 s of OTHER lines of the same mic, Daniel reading news as the TV through a toy-mic filter. Streaming = 80 ms
+chunks, 1 thread.
+
+| Words wrong | Plain | Batch | Streaming |
+|---|---|---|---|
+| Clean (penny mic, 47 lines) | 1.9% | 2.3% | 2.3% |
+| Clean, all 3 mics (141 lines) | 0.9% | - | 1.4% |
+| TV 10 dB under | 9.5% | 1.5% | 1.1% |
+| TV as loud as the child | 74.9% | 5.3% | 4.9% |
+| Enrolled from clean `say`, not a toy mic | 1.9% | - | 2.7% |
+| Enrolled through another toy's mic | 1.9% | - | 0.4% |
+| Another voice alone (Karen / Moira), enrolled to the toy voice | 0.8 / 1.1% | 1.5 / 1.1% | 1.5 / 1.1% |
+
+- Streaming costs 0.64 of one core (RTF), 50 ms median / 75 ms p95 after the last chunk, +158 MB RSS (int8; fp16 +280 MB). Batch on 4 threads: 0.27 s per second of audio.
+- Clean lines: better on 4, same on 132, worse on 5 of 141 (worst +2 words), never muted. The Nov 30 wreck from a wrong enrolment (38%) did not repeat: 2.7%.
+- It does not reject another voice that is alone (passes at 1.1-1.5%); with no target talking (TV only) it still makes 2.6 words a line of the TV's 7.3.
+- Gate by TitaNet cosine to the enrolled voice (whole lines): clean 0.69, TV 10 dB 0.39, TV 0 dB 0.23, other voice 0.15-0.25. Fires on 4% / 15% / 32% of clean lines at
+  T = 0.45 / 0.55 / 0.65 and on 74% / 91% / 100% of TV-10 lines; the voiceid.py "same voice" 0.69 would fire on 55% of clean lines.
+- All material is one synthetic voice through three mics: not yet a real child, a sibling, or a real TV.
