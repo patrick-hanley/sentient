@@ -17,6 +17,9 @@ VERSION = 2
 ENABLED = os.environ.get("SENTIENT_DSP", "1") != "0"
 EQ_FILE = Path(__file__).with_name("speaker_eq.json")
 EQ_ENABLED = os.environ.get("SENTIENT_DSP_EQ", "0") == "1"   # off: the Atoms' chain compresses, boosts barely reach the room (EXPERIMENTS.md)
+# The toys' speakers clip at 32768 x (100 / volume)^2 (gain rises with volume squared): at 200 most speech peaks were cut flat,
+# loud but distorted and hard to cancel. SENTIENT_SPK_LIMIT=<volume> limits speech smoothly to that point instead. 0 = off.
+SPK_LIMIT_VOL = float(os.environ.get("SENTIENT_SPK_LIMIT", "0"))
 LEVEL_DBFS = float(os.environ["SENTIENT_DSP_LEVEL"]) if os.environ.get("SENTIENT_DSP_LEVEL") else None   # off by default
 SR = 16000
 
@@ -109,11 +112,28 @@ def fingerprint() -> str:
     if not ENABLED:
         return ""
     raw = EQ_FILE.read_bytes() if EQ_ENABLED and EQ_FILE.exists() else b""
-    return f"{VERSION}.{hashlib.sha1(raw + str(LEVEL_DBFS).encode() + str(EQ_ENABLED).encode()).hexdigest()[:6]}"
+    return f"{VERSION}.{hashlib.sha1(raw + str(LEVEL_DBFS).encode() + str(SPK_LIMIT_VOL).encode() + str(EQ_ENABLED).encode()).hexdigest()[:6]}"
 
 
 def soft_limit(x: np.ndarray, knee: float = 0.95) -> np.ndarray:
     return x / (1.0 + (np.abs(x) / knee) ** 8) ** (1.0 / 8.0)
+
+
+def peak_limit(x: np.ndarray, t: float, release_s: float = 0.05, look_s: float = 0.003, sr: int = 16000) -> np.ndarray:
+    """Look-ahead peak limiter: |out| <= t, gain falls at once before a peak and recovers over release_s. Gain is worked out
+    per 1 ms block (fast enough in plain numpy) and interpolated."""
+    a = np.abs(x)
+    blk, look = 16, max(1, int(look_s * sr) // 16)
+    n = (len(a) + blk - 1) // blk
+    peaks = np.pad(a, (0, n * blk - len(a))).reshape(n, blk).max(1)
+    ahead = np.array([peaks[i:i + look + 1].max() for i in range(n)]) if n else peaks
+    need = np.minimum(1.0, t / np.maximum(ahead, 1e-9))
+    g, cur, k = np.empty(n), 1.0, np.exp(-blk / (release_s * sr))
+    for i, v in enumerate(need):
+        cur = v if v < cur else k * cur + (1 - k) * v
+        g[i] = cur
+    gains = np.interp(np.arange(len(a)), np.arange(n) * blk + blk / 2, g)
+    return np.clip(x * gains, -t, t)
 
 
 def finish(pcm: bytes, toy: str) -> bytes:
@@ -131,4 +151,6 @@ def finish(pcm: bytes, toy: str) -> bytes:
         before = heard(x)
         x = np.convolve(x, fir, mode="same")
         x *= 10 ** ((before - heard(x)) / 20)   # tone changes, loudness as the speaker plays it does not
+    if SPK_LIMIT_VOL > 100:   # keep peaks under the point where the toy's speaker clips at this volume (aec.speaker_ref)
+        return peak_limit(x, 32768.0 * (100.0 / SPK_LIMIT_VOL) ** 2 * 0.98).astype("<i2").tobytes()
     return (soft_limit(x / 32768.0) * 32768.0).astype("<i2").tobytes()

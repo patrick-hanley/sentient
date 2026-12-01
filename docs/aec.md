@@ -386,3 +386,22 @@ is harsher than live): word for word 22 with the fixed 0.7 s, 25 with the first-
   lines heard in a row it stayed on for five trials.
 * Still open: Penny talking is stopped 3 or 4 times of 7.
 
+
+## Nov 30: the speakers clip at volume 200, and that is what limits cut-ins
+
+The toys play at volume 200, where the speaker's gain is 4x and every speech peak over a quarter of full scale is cut flat
+(distortion about 9 dB under the voice, offline). The canceller removed only 3-6 dB of a talking toy from the other mics.
+`SENTIENT_SPK_LIMIT=200` (`dsp.peak_limit`) limits speech smoothly to that point in the brain instead, so the speaker never
+clips and the canceller is handed exactly what plays. Off by default until the cut-in run below is complete.
+
+| Live, Mac as the child (rig `docs/private/hearing/cutin`) | Vol 200, floor 250 (today) | Vol 200, floor 150 | Vol 100, floor 150 | Vol 200 + limiter, floor 150 |
+|---|---|---|---|---|
+| Loudness at the Mac mic vs today | 0 | 0 | -8 to -11 dB | -1 to -3 dB |
+| Echo removed (ERLE, mean per pair) | 3.1-6.3 dB | | 2.5-9.9 dB | 7.8-13.5 dB |
+| False cut-ins, 45 toy lines, nobody speaking | 1 | 4 | 0 | 0 |
+| Toy stopped by the child | 18/21 | 20/21 | 20/21 | 17/17 (run paused at trial 18) |
+| Child's words wrong after the cut | 23% | 15% | 12% | 13% |
+| Penny stopped | 5/7 | 7/7 | 6/7 | 5/5 |
+
+Tried and dropped: floor 150 at today's clipped volume (4 false cut-ins in 45 lines). Next: finish the limiter cut-in run,
+then make limiter + floor 150 the default and rerun the 38-line set.

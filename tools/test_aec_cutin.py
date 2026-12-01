@@ -7,7 +7,7 @@ from pathlib import Path
 import numpy as np
 
 sys.path.insert(0, str(Path(__file__).resolve().parent.parent))
-from brain import aec, config  # noqa: E402
+from brain import aec, config, dsp  # noqa: E402
 
 B = 320
 
@@ -216,3 +216,14 @@ class SpeakerRefTests(unittest.TestCase):
 
 if __name__ == "__main__":
     unittest.main()
+
+
+class PeakLimitTests(unittest.TestCase):
+    def test_speech_stays_under_the_speakers_clip_point_and_quiet_parts_are_untouched(self):
+        t = 8192.0
+        n = np.arange(16000 * 2)
+        x = (np.sin(n / 5) * np.where(n < 16000, 2000, 30000)).astype(np.float32)   # 1 s quiet, then 1 s far over the clip point
+        y = dsp.peak_limit(x, t)
+        self.assertLessEqual(float(np.abs(y).max()), t)
+        np.testing.assert_allclose(y[:15000], x[:15000], rtol=1e-6)              # a quiet second well before the peak: unchanged
+        self.assertGreater(float(np.abs(y[17000:]).max()), 0.9 * t)              # loud part is held at the limit, not crushed
