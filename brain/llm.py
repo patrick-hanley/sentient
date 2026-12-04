@@ -467,6 +467,9 @@ class LlamaCppBackend:
             yield from self.stream(text, wav=wav, image=image)
             return
         reply = opening + re.sub(r"(?m)^<([A-Z]+)>:", r"\1:", "".join(parts))     # "<DYNO>:" is not remembered that way
+        from . import safety   # a line the safety check stopped is remembered as what was said instead, never as the model wrote it
+        reply = "\n".join(f"{ln.split(':', 1)[0]}: {safety.REDIRECT}" if ":" in ln and safety.check(ln.split(":", 1)[1]) else ln
+                          for ln in reply.splitlines())
         if any((":" in line and not line.upper().startswith("HEARD")) or line.strip() in ("LOOK", "STOP") for line in reply.splitlines()):
             self.history += [{"role": "user", "content": text}, {"role": "assistant", "content": reply}]
             if len(self.history) >= 2 * config.RESET_AFTER_TURNS:

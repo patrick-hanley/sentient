@@ -17,7 +17,7 @@ import wave
 import numpy as np
 
 from . import voiceid
-from . import camera, canned, config, convlog, curriculum, curriculum_picks, debugrec, factcheck, jokes, nonspeech, scripted, spelling, story, toytalk, warm
+from . import camera, canned, config, convlog, curriculum, curriculum_picks, debugrec, factcheck, jokes, nonspeech, safety, scripted, spelling, story, toytalk, warm
 from .choreo import plan_order
 from .vad import arbitrate, normalize
 from .latency import HostSampler, TurnLog, TurnTrace
@@ -241,6 +241,13 @@ class ReplyLines:
             if self.warm:
                 self.warm.start()
         text = clean(raw_text)
+        if getattr(self, "_unsafe", False):
+            return                        # a line was stopped by the safety check: nothing more of this reply is spoken
+        why = safety.check(text)
+        if why:                           # a blocked subject in the model's words (brain/safety.py): never spoken, whatever was asked
+            log.warning("safety: a toy line was not spoken (%s); the reply is stopped", why)
+            self._unsafe = True
+            text = safety.REDIRECT
         loop = STUCK.search(text)          # live Nov 27, idle chatter: "like tiny, happy, sweet, sweet, sweet, sweet, ..." for ten pieces
         if loop:
             text = text[:loop.start(2)].rstrip(" ,;")
@@ -891,6 +898,19 @@ class Director:
                     return e["text"]
         return self._names(nonspeech.clean(self.stt.transcribe(self._locked(getattr(utt, "extraction", None), utt.pcm))))
 
+    def _blocked_subject(self, said: str, toy: str) -> bool:
+        """A subject the toys never discuss (brain/safety.py): the child's words never reach the model. The closest toy says a
+        short kind line that points to a grown-up, and the turn ends. Only the subject is logged, never the words."""
+        subject = safety.child_topic(said)
+        if not subject:
+            return False
+        log.warning("blocked subject: %s (the child's words were not sent to the model)", subject)
+        try:
+            self.hub.play_line(toy, safety.reply(subject), self.voices)
+        except Exception:  # noqa: BLE001
+            log.exception("blocked-subject reply failed")
+        return True
+
     @staticmethod
     def _locked(take, pcm):
         """Voice lock (brain/voxlock_ears.py, off by default): the audio with other voices taken out, or the plain audio when there
@@ -1114,6 +1134,9 @@ class Director:
                         log.info("ignored a toy's own words")
                         status = "ignored_non_speech"
                         return
+                    if self._blocked_subject(said, toy):
+                        status = "blocked_subject"
+                        return
                     self.last_heard = tl["heard"] = said
                     self._remember(said)
                     self.live.child_text(said)   # metrics: reduced to numbers/tags at once, the words are not kept
@@ -1130,6 +1153,9 @@ class Director:
                     if not said.strip() or re.sub(r"[^a-z ]", "", said.lower()).strip() in HALLUCINATIONS:
                         log.info("ignored non-speech")
                         status = "ignored_non_speech"
+                        return
+                    if self._blocked_subject(said, toy):
+                        status = "blocked_subject"
                         return
                     self.last_heard = said
                     tl["heard"] = said

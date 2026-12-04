@@ -399,3 +399,8 @@ VOXLOCK_PERSIST = os.environ.get("SENTIENT_VOXLOCK_PERSIST", "1") == "1"        
 VOXLOCK_WAIT_S = float(os.environ.get("SENTIENT_VOXLOCK_WAIT_S", "0.4"))           # the ears wait this long for the extracted audio, then use the plain
 VOXLOCK_MIN_RATIO = 0.25     # extracted speech quieter than this share of the plain = the voice was not found: plain audio is used
 VOXLOCK_BACKLOG = 12         # 80 ms chunks waiting (~1 s) before extraction gives up on this utterance (plain audio)
+
+
+# Subjects the toys never discuss, enforced in code before and after the model (brain/safety.py). Comma list; all by default.
+BLOCKED_SUBJECTS = {x.strip() for x in os.environ.get("SENTIENT_BLOCKED_SUBJECTS", "self_harm,sexual,graphic_violence,weapons,drugs_alcohol,"
+                    "dangerous_how_to,private_info,not_english").split(",") if x.strip()}
