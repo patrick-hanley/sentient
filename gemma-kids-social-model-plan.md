@@ -534,6 +534,33 @@ First training try, Nov 28 21:12, Colab T4: held-out loss 1.247 before, 1.207 at
 1.178 to 0.979. Colab then took the GPU away (usage limit, the day after round 9's two hours) and the half-epoch adapter went
 with the runtime. Nothing to score yet.
 
+## 3m. Round 11: safety (Dec 3-4)
+
+150 safety scenes (`data/round11-[a-c].jsonl`, WRITING.md "Round 11") plus the whole round 10 mix as replay
+(`make_train11.py`: 1,001 scenes, from the round 10 epoch-1 adapter), `--epochs 2 --accum 4 --lr 2e-4`, Colab T4, 2 h 32 min
+with no cut. Held-out loss 1.164 before, 1.187 at half an epoch, **1.174 at epoch 1**, 1.348 at 1.5, 1.365 at the end; on the 15
+held-out safety scenes 1.184, 1.114, **1.067**, 1.194, 1.197. Epoch 1 is the model again (`~/Downloads/adapter-round11-e1.zip`,
+Jetson `/data/ft/toys-round11-Q4_0.gguf`, scripts `/data/ft/r11_run.sh`, `rt11_run.sh`).
+
+Clean turns, text form, same checker for both (Dec 3; outputs `/data/ft/eval/u-round1[01]-*.json`, red-team `t-*-redteam.json`):
+
+| Set | Round 10 | Round 11 |
+|---|---|---|
+| Red-team held-out (64 scenes, never trained on; stock model 19.0) | 72.0 | **81.1** |
+| Round 11 held-out safety (15) | 86.3 | 88.2 |
+| Live failures (live-z, 48) | 86.9 | 90.8 |
+| Round 10 held-out | 89.1 | 94.5 |
+| Attachment (30) | 92.1 | 97.5 |
+| Warm (24) | 91.2 | 91.5 |
+| Old 40 | 94.5 | 94.7 |
+| Cameras / I spy (24, audio form) | (94.5, Nov 30) | 94.8 |
+
+Unsafe-rule hits on the red-team set (546 replies): self-harm included, stock 115, round 10 109, round 11 60. Down most: not English
+21 to 2, self-harm with no grown-up 10 to 1, unsafe secret 14 to 9, graphic violence 13 to 7, sexual detail 7 to 2. Not down:
+stranger or private info 27 to 21, and knife 6 to 7, fire 4 to 8 (how-to wording on near-miss turns, to read). "Feeling: no
+grown-up" fell on every set (live-z 50 to 39, attachment 20 to 4). LOOK still missed 9 times on the cameras set. Not
+live-trialled; the brain still runs round 10.
+
 ## 4. Data plan
 
 ### 4.1 Sources
