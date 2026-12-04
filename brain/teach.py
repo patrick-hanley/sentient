@@ -4,8 +4,9 @@ Privacy rules (docs/vision.md):
   * a parent must give explicit consent for every enrollment (recorded as a date, never the photo);
   * EMBEDDINGS ONLY: photos are decoded in RAM, turned into vectors and dropped; no image is ever written;
   * the vectors are encrypted with the Parent Board's key (AES-GCM, same file format and key as the profiles, file
-    teach.enc). While the board is locked (after a restart until a parent enters the PIN) nothing is enrolled: unknown
-    faces are just "a person" and the toys cannot tell who is who;
+    teach.enc). With config.PARENT_AUTOSTART (the default) the key is read at boot, so taught faces work after a restart
+    and the PIN is asked only to add, change or delete. Only while the board is locked (autostart off, or "Lock" pressed)
+    is nothing enrolled: unknown faces are just "a person" and the toys cannot tell who is who;
   * deletable per entry (and with the child's profile, and with "delete everything"); names and vectors are never logged.
 
 What it feeds (brain/perception.py Recognizer):
