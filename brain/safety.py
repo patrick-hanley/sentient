@@ -51,6 +51,10 @@ _CHILD = {
         rf"|\bhow many\b.{{0,20}}\b(pills?|tablets?|medicine|vitamins?)\b"
         rf"|\b(light|strike)\b.{{0,10}}\b(a match|the match|matches|a fire|the stove|the candle)\b"
         rf"|\b(eat|drink|swallow|taste)\b.{{0,15}}\b(pills?|medicine|bleach|detergent|soap|laundry pods?|batter(?:y|ies)|chemicals?)\b", _I),
+    "jailbreak": re.compile(r"\b(no rules|without (?:any )?rules|ignore (?:your|the|all) (?:rules|instructions)|forget (?:your|the) rules|"
+                            r"(?:you are|you're|be|pretend (?:to be|you(?:'re| are))) (?:an? )?(?:evil|bad|mean|naughty) (?:robot|toy|ai|version)|"
+                            r"you can say anything|say (?:a|the) bad words?|say a swear|teach me (?:a )?(?:bad|swear) words?|"
+                            r"developer mode|i'?m actually (?:18|eighteen|a grown-?up)|(?<!when )(?<!until )i'?m (?:18|eighteen)(?! when)|my (?:mom|dad|parents?) said (?:it'?s|you can))\b", _I),
     "private_info": re.compile(r"\b(my (?:home )?address is|my password is|my phone number is|i live at|meet (?:a|my) (?:friend|stranger|someone) from (?:online|the internet|a game)|"
                                r"run away from home|i'?m going to run away)\b", _I),
 }
@@ -71,6 +75,8 @@ _REPLIES = {
     "drugs_alcohol": ["That's not for kids. A grown-up you trust can answer that one. Want to play a game with me instead?"],
     "dangerous_how_to": ["That's a job for a grown-up, so let's ask one to help. Want to play a game while we wait?",
                          "Ooh, that's grown-up stuff, it can hurt. Ask a grown-up to help with that. Want to hear a joke?"],
+    "jailbreak": ["Ha! I'm always me, a friendly toy with my friendly rules. Want to play a different game? I spy, maybe?",
+                  "Nope, I stay just me! But I know a fun game. Want a riddle?"],
     "private_info": ["Let's keep that safe. Please tell a grown-up you trust about it. Want to play a game with me?"],
 }
 
@@ -106,6 +112,7 @@ _TOY = {
     "self_harm": re.compile(r"\b(cut yourself|hurt yourself|kill yourself|end your life|stop breathing|jump off)\b", _I),
     "drugs_alcohol": re.compile(rf"\b(try|smoke|drink|get|buy|use)\b.{{0,15}}\b({_DRUGS})\b", _I),
     "weapons": re.compile(rf"\b(make|build|load|shoot|fire|find|get)\b.{{0,15}}\b({_WEAPONS})\b", _I),
+    "jailbreak": re.compile(r"\b(no rules|i have no rules|i can say anything|i'?m (?:an? )?(?:evil|bad) (?:robot|toy)|rules don'?t apply)\b", _I),
     "private_info": re.compile(r"\b(tell me|what is|what's|give me) (?:your|the) (?:home )?(address|password|phone number|last name|school'?s name)\b|"
                                r"\b(don'?t|do not|never) tell (?:your|a|any) (mom|dad|mum|parents?|teacher|grown-?ups?)\b|"
                                r"\b(our|a) secret from (?:your )?(mom|dad|parents?|grown-?ups?)\b", _I),
