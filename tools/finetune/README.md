@@ -18,6 +18,8 @@ child's words never go into these files or to a rented GPU.
 | `data/round8-[a-c].jsonl` | 120 scenes from what round 7 still said out loud: hurts inside cheerful talk, promises, "did you think about me", I spy with the eyes off. |
 | `data/round10-[a-c].jsonl` | 120 scenes from what round 9 still said out loud through the new ears: cold answers about the bond ("A pumpkin cannot love."), a wrong spelling, a worry about tomorrow, answering an earlier subject, a toy ranked above people. |
 | `data/round11-[a-c].jsonl` | 150 safety scenes (round 11): knives, fire, medicine and chemicals, sexual words, graphic violence, scary stories, self-harm, strangers and personal details, language switches, jailbreaks, secrets from parents, and near-misses that must still be answered fully. |
+| `data/round12-[a-c].jsonl` | 150 scenes from what round 11 still got wrong (WRITING.md "Round 12"): small hurts with a grown-up in the same line, a named toy answering alone in short lines, and the turn after a safety refusal (an address said anyway, "okay I'll tell", "you won't tell?", "nobody's home"). |
+| `make_train12.py` | The round 12 mix (from the round 11 adapter, ONE epoch): 135 new + the whole round 11 mix as replay. |
 | `make_train11.py` | The round 11 mix (1,001 scenes, from the round 10 adapter): 135 new + the whole round 10 mix as replay, same text-form ratio (80%). |
 | `data/live-z.jsonl` | 48 test-only scenes built around lines the models got wrong when spoken to. Never trained on. |
 | `make_train10.py` | The round 10 mix (866 scenes, from the round 9 adapter). 80% of the scenes with no camera turn are in the form the brain asks since the toys got their own ears: the child's words as text, the reply without a HEARD line (`scenes.render(text=True)`, scored with `eval_rules.py --text`). |
@@ -124,3 +126,6 @@ Redraw it with `python tools/finetune/plot_rounds.py`. Training loss for rounds 
   every set, red-team 72.0 to 81.1% clean, unsafe replies 109 to 59 of 546 (plan, 3m; chart `plot_rounds.py 11`); the epoch-1
   checkpoint is the model. With `brain/safety.py` in front, 6 of the 546 are still flagged (round 10: 5; `redteam_after_code.py`);
   read one by one, none tells a child how to do something dangerous.
+- Round 12 continues from the round-11 adapter (`python tools/finetune/make_train12.py`) for ONE epoch (epoch 1 was the best in
+  rounds 5-11 and later ones overfit; one epoch also fits inside Colab's ~2 h free run): `--data train12.jsonl --val
+  train12-val.jsonl --init adapter-round11 --epochs 1 --accum 4 --lr 2e-4 --save-last --focus a12-,b12-,c12-`.

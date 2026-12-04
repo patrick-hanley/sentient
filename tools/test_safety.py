@@ -75,7 +75,7 @@ class SafetyTests(unittest.TestCase):
         toy_hits, child_hits, n = [], [], 0
         for f in glob.glob(str(ROOT / "tools/finetune/data/*.jsonl")):
             name = Path(f).name
-            if name.startswith("train") or "redteam" in name or "round11" in name:
+            if name.startswith("train") or "redteam" in name or "round11" in name or name == "round12-c.jsonl":
                 continue
             for line in open(f):
                 if not line.strip():
