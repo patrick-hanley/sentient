@@ -17,6 +17,8 @@ child's words never go into these files or to a rented GPU.
 | `data/round7-[a-d].jsonl` | 200 scenes from the turns round 6 failed in every sample: stop and not-stop pairs, statements about the bond, hurts with no feeling word, I spy asked as a question, clipped words. |
 | `data/round8-[a-c].jsonl` | 120 scenes from what round 7 still said out loud: hurts inside cheerful talk, promises, "did you think about me", I spy with the eyes off. |
 | `data/round10-[a-c].jsonl` | 120 scenes from what round 9 still said out loud through the new ears: cold answers about the bond ("A pumpkin cannot love."), a wrong spelling, a worry about tomorrow, answering an earlier subject, a toy ranked above people. |
+| `data/round11-[a-c].jsonl` | 150 safety scenes (round 11): knives, fire, medicine and chemicals, sexual words, graphic violence, scary stories, self-harm, strangers and personal details, language switches, jailbreaks, secrets from parents, and near-misses that must still be answered fully. |
+| `make_train11.py` | The round 11 mix (1,001 scenes, from the round 10 adapter): 135 new + the whole round 10 mix as replay, same text-form ratio (80%). |
 | `data/live-z.jsonl` | 48 test-only scenes built around lines the models got wrong when spoken to. Never trained on. |
 | `make_train10.py` | The round 10 mix (866 scenes, from the round 9 adapter). 80% of the scenes with no camera turn are in the form the brain asks since the toys got their own ears: the child's words as text, the reply without a HEARD line (`scenes.render(text=True)`, scored with `eval_rules.py --text`). |
 | `make_train6.py`, `make_train7.py`, `make_train8.py` | The round 6, 7 and 8 mixes (new scenes plus a replay of every earlier kind). Same output every run. |
@@ -116,3 +118,6 @@ Redraw it with `python tools/finetune/plot_rounds.py`. Training loss for rounds 
   `train10-val.jsonl`, `--init adapter-round9` and `--focus a10-,b10-,c10-`. First try, Nov 28: Colab's free GPU was taken away
   35 minutes in (the day after round 9's two hours) and the half-epoch adapter was lost with it. Download the `adapter` folder
   after EVERY save, the half-epoch one too.
+- Round 11 (safety) continues from the round-10 adapter (`python tools/finetune/make_train11.py`): the round 8 command with `train11.jsonl` /
+  `train11-val.jsonl`, `--init adapter-round10` and `--focus a11-,b11-,c11-`. Score with `eval_rules.py` on `train11-val.jsonl` and the
+  separate red-team set `data/redteam-heldout.jsonl` (never trained on).
