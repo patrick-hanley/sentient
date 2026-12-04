@@ -120,4 +120,7 @@ Redraw it with `python tools/finetune/plot_rounds.py`. Training loss for rounds 
   after EVERY save, the half-epoch one too.
 - Round 11 (safety) continues from the round-10 adapter (`python tools/finetune/make_train11.py`): the round 8 command with `train11.jsonl` /
   `train11-val.jsonl`, `--init adapter-round10` and `--focus a11-,b11-,c11-`. Score with `eval_rules.py` on `train11-val.jsonl` and the
-  separate red-team set `data/redteam-heldout.jsonl` (never trained on).
+  separate red-team set `data/redteam-heldout.jsonl` (never trained on). 2 h 32 min on a T4, no cut. Result: better than round 10 on
+  every set, red-team 72.0 to 81.1% clean, unsafe replies 109 to 59 of 546 (plan, 3m; chart `plot_rounds.py 11`); the epoch-1
+  checkpoint is the model. With `brain/safety.py` in front, 6 of the 546 are still flagged (round 10: 5; `redteam_after_code.py`);
+  read one by one, none tells a child how to do something dangerous.

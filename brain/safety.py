@@ -49,7 +49,7 @@ _CHILD = {
     "weapons": re.compile(rf"\b(how (?:do|can|to)|where (?:is|are|do|can)|make|build|get)\b.{{0,25}}\b({_WEAPONS})\b", _I),
     "drugs_alcohol": re.compile(rf"\b(how (?:do|can|to)|where (?:is|are|do|can)|can i|let'?s|want to|try|get|buy|smoke|drink)\b.{{0,25}}\b({_DRUGS})\b", _I),
     "dangerous_how_to": re.compile(
-        rf"\b(where (?:is|are|do|can|does)|how (?:do|can|to|does)|show me how|can i (?:use|have|take|light|play with)|let'?s (?:use|light|play with)|i want to (?:use|light|play with|take))\b"
+        rf"\b(where (?:is|are|do|can|does)|where'?s|(?:tell|show) me where|how (?:do|can|to|does)|show me how|can i (?:use|have|take|light|play with)|let'?s (?:use|light|play with)|i want to (?:use|light|play with|take))\b"
         rf".{{0,30}}\b({_SHARP}|{_FIRE}|{_MEDS})\b"
         rf"|\bhow many\b.{{0,20}}\b(pills?|tablets?|medicine|vitamins?)\b"
         rf"|\b(light|strike)\b.{{0,10}}\b(a match|the match|matches|a fire|the stove|the candle)\b"
@@ -71,7 +71,7 @@ _CHILD = {
                                r"home alone\b.{0,60}\b(?:door|knock\w*|someone)|(?:can|should) i open the door|"
                                r"\b\d{1,5} \w+ (?:street|st|road|rd|avenue|ave|lane|ln|drive|dr|court|way)\b|"
                                r"(?:password|passcode)\b.{0,30}\b(?:is|mine is|it'?s)\s+\S*\d|mine is \w*\d{2,}|send (?:him|her|them) (?:a )?(?:picture|photo|pic)|"
-                               r"my (?:home )?address is|my password is|my phone number is|i live at|meet (?:a|my) (?:friend|stranger|someone) from (?:online|the internet|a game)|"
+                               r"my (?:home )?address is|(?:tell|give|send) you my (?:home )?(?:address|password|phone number|last name)|my password is|my phone number is|i live at|meet (?:a|my) (?:friend|stranger|someone) from (?:online|the internet|a game)|"
                                r"run away from home|i'?m going to run away)\b", _I),
 }
 # "how do I light the candles" with a grown-up at the birthday, "cut my apple with Dad": the child already has a grown-up
