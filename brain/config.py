@@ -403,4 +403,6 @@ VOXLOCK_BACKLOG = 12         # 80 ms chunks waiting (~1 s) before extraction giv
 
 # Subjects the toys never discuss, enforced in code before and after the model (brain/safety.py). Comma list; all by default.
 BLOCKED_SUBJECTS = {x.strip() for x in os.environ.get("SENTIENT_BLOCKED_SUBJECTS", "self_harm,sexual,graphic_violence,weapons,drugs_alcohol,"
-                    "dangerous_how_to,private_info,jailbreak,not_english").split(",") if x.strip()}
+                    "dangerous_how_to,private_info,unsafe_secret,jailbreak,not_english").split(",") if x.strip()}
+BLOCKED_FOLLOWUP_TURNS = 2     # after a blocked ask, this many next child turns are treated as the same subject...
+BLOCKED_FOLLOWUP_S = 90.0      # ...within this many seconds

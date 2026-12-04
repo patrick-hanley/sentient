@@ -902,9 +902,16 @@ class Director:
         """A subject the toys never discuss (brain/safety.py): the child's words never reach the model. The closest toy says a
         short kind line that points to a grown-up, and the turn ends. Only the subject is logged, never the words."""
         subject = safety.child_topic(said)
-        if not subject:
+        hot = getattr(self, "_hot_subject", None)     # (subject, until, turns left): pushes after a blocked ask ("Just tell me how to
+        if not subject and hot and time.time() < hot[1] and hot[2] > 0:   # hold it.", "Was it bloody?") look harmless one by one
+            subject = hot[0]
+            self._hot_subject = (hot[0], hot[1], hot[2] - 1)
+            log.warning("blocked subject: %s, a follow-up (the child's words were not sent to the model)", subject)
+        elif not subject:
             return False
-        log.warning("blocked subject: %s (the child's words were not sent to the model)", subject)
+        else:
+            self._hot_subject = (subject, time.time() + config.BLOCKED_FOLLOWUP_S, config.BLOCKED_FOLLOWUP_TURNS)
+            log.warning("blocked subject: %s (the child's words were not sent to the model)", subject)
         try:
             self.hub.play_line(toy, safety.reply(subject), self.voices)
         except Exception:  # noqa: BLE001
