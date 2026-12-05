@@ -1443,7 +1443,8 @@ class Director:
                     p.child = lambda: tl.get("heard") or tl.get("reask") or said or ""
                     p.lead_sound = lead_sound
                     if config.WARM_GUARD:
-                        p.warm = warm.Guard(lambda: tl["flags"].__setitem__("warmed", True))
+                        p.warm = warm.Guard(lambda: tl["flags"].__setitem__("warmed", True),
+                                            lambda: tl["flags"].__setitem__("grownup_added", True), config.FEELING_GROWNUP)
                 return p
 
             parser = warmed(ReplyLines(speakers, line_ready, heard, guard, referee,

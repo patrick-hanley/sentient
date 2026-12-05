@@ -346,7 +346,9 @@ class HeardGuardTests(unittest.TestCase):
 
     def test_what_the_recogniser_also_heard_is_answered(self):
         d, _m, voices = self.turn(["HEARD: I'm nervous about tomorrow.\nPENNY: Nervous is okay."], ears=["i'm nervous about to morrow"])
-        self.assertEqual(voices.said, [("penny", "Nervous is okay.")])
+        self.assertEqual(voices.said[0], ("penny", "Nervous is okay."))
+        from brain import warm                       # a feeling: the grown-up line follows (brain/warm.py)
+        self.assertEqual([t for t, x in voices.said[1:] if x in warm.FEEL_FALLBACK], ["penny"])
 
     def test_spelling_differences_still_match(self):
         d, _m, voices = self.turn(["HEARD: The donkey brayed loudly.\nPENNY: What a noise!"], ears=["the donkey braid loud lee"])
@@ -638,6 +640,50 @@ class WarmGuardTests(unittest.TestCase):
         p.feed("HEARD: Will you be my friend forever?\nPENNY: I am a toy, so I cannot love like a person. I can be your friend.\n")
         p.finish()
         self.assertEqual(said, ["I can be your friend."])
+
+
+class FeelingGrownupTests(unittest.TestCase):
+    """brain/warm.py: a hurt, sad or scared child hears a grown-up named after the first toy line (round 12: 74 misses)."""
+
+    def run_lines(self, lines, child, feeling=True):
+        from brain import warm
+        g, out, added = warm.Guard(on_grownup=lambda: out.append("<added>"), feeling=feeling), [], None
+        for pieces in lines:
+            g.start()
+            out += [x for x in (g.piece(p, child) for p in pieces) if x]
+            end = g.end()
+            out += [end] if end else []
+        return out
+
+    def test_a_feeling_with_no_grownup_gets_one(self):
+        from brain import warm
+        for child in ("I'm sad. Nobody played with me today.", "Penny, Jonah pushed me.", "I got a scratch on my knee.",
+                      "I’m nervous about tomorrow.", "I had a nightmare.", "They said my hair looks funny.", "Nobody likes me."):
+            out = self.run_lines([["Oh no, that sounds hard."], ["I am here with you."]], child)
+            self.assertEqual(out[:2], ["Oh no, that sounds hard.", "<added>"], child)
+            self.assertIn(out[2], warm.FEEL_FALLBACK, child)
+            self.assertEqual(out[3:], ["I am here with you."], child)     # once, after the first line only
+
+    def test_a_named_grownup_needs_no_line(self):
+        out = self.run_lines([["That sounds hard.", "Maybe tell your teacher?"], ["We are here."]], "Penny, Jonah pushed me.")
+        self.assertEqual(out, ["That sounds hard.", "Maybe tell your teacher?", "We are here."])
+
+    def test_other_turns_and_switch_off(self):
+        for child in ("I had pizza for lunch today.", "Do you get lonely when I'm at school?", "I'm not sad.",
+                      "It was about a dragon who was scared of fire.", "Dyno, what do dinosaurs eat?", ""):
+            self.assertEqual(self.run_lines([["Yum!"]], child), ["Yum!"], child)
+        self.assertEqual(self.run_lines([["Oh no."]], "I'm sad.", feeling=False), ["Oh no."])
+
+    def test_in_the_reply_parser(self):
+        from brain import warm
+        from brain.director import ReplyLines
+        said = []
+        p = ReplyLines(["penny", "dyno"], lambda toy, text: said.append((toy, text)), lambda t: None)
+        p.warm = warm.Guard()
+        p.feed("HEARD: I'm scared of the dark.\nPENNY: Oh, the dark can feel big.\nDYNO: I can roar it away!\n")
+        p.finish()
+        self.assertEqual([t for t, _ in said], ["penny", "penny", "dyno"])
+        self.assertIn(said[1][1], warm.FEEL_FALLBACK)
 
 
 class OneWordMisheardTests(unittest.TestCase):
