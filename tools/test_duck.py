@@ -18,9 +18,10 @@ B = 320
 
 class DuckHubTests(unittest.TestCase):
     def setUp(self):
-        p = patch.object(config, "DUCK_CONFIRM", True)
-        p.start()
-        self.addCleanup(p.stop)
+        for name, v in (("DUCK_CONFIRM", True), ("DUCK_MISS_MS", 100), ("DUCK_WINDOW_MS", 300)):   # the timings the tests were written for
+            p = patch.object(config, name, v)
+            p.start()
+            self.addCleanup(p.stop)
         hub = atoms.AtomHub.__new__(atoms.AtomHub)
         hub.atoms, hub.by_ip, hub.by_addr = {}, {}, {}
         hub.monitor = None
@@ -116,7 +117,7 @@ class DuckHubTests(unittest.TestCase):
         env = {k: v for k, v in os.environ.items() if not k.startswith("SENTIENT_")}
         out = subprocess.run([sys.executable, "-c", "from brain import config as c; print(c.DUCK_CONFIRM, c.CONT_REUSE_EARS, c.UNFINISHED_HOLD_S, c.REPLY_GRACE_S)"],
                              cwd=str(Path(__file__).resolve().parent.parent), env=env, capture_output=True, text=True).stdout.split()
-        self.assertEqual(out, ["False", "False", "0.0", "0.0"])
+        self.assertEqual(out, ["False", "True", "0.0", "0.0"])   # CONT_REUSE_EARS on since Dec 5
 
     def test_the_end_of_a_line_always_restores_the_level(self):
         self.suspect()
