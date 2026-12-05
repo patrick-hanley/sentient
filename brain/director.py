@@ -763,9 +763,9 @@ class Director:
                     c = None             # too late to be the line that cut the toy
             else:
                 c = None
-            end = u.end
+            end, first_rms = u.end, u.rms
             u = arbitrate(u, self.utter_q, expected_toys=self.hub.online(), cut=c[:2] if c else None,
-                          pending=lambda: {t for t, s in self.segs.items() if getattr(s, "active", False) and getattr(s, "start", end) < end})
+                          pending=lambda: self._pending_mics(end, first_rms))
             if self._story_on() and self._story_echo(u):
                 continue
             self._barge_t = 0.0   # the interrupting words are being answered now
@@ -776,6 +776,14 @@ class Director:
             if self._hold_unfinished(u):
                 continue
             self._turn(utt=u)
+
+    def _pending_mics(self, end, first_rms) -> set:
+        """Mics still inside the words that a turn waits for (vad.arbitrate). A mic much quieter than the copy already in is not
+        waited for (config.PENDING_MIN_RMS): Sage's, at about half Dyno's level, was never picked and cost a 0.4-0.6 s wait on one
+        turn in five, live Dec 5."""
+        mean = lambda g: g.voiced_rms / max(1, g.voiced)
+        return {t for t, s in self.segs.items() if getattr(s, "active", False) and getattr(s, "start", end) < end
+                and not (hasattr(s, "voiced_rms") and mean(s) < config.PENDING_MIN_RMS * first_rms)}
 
     def _hold_unfinished(self, u) -> bool:
         """config.UNFINISHED_HOLD_S: the words written down in the closing pause end on "and", "because", a comma: the child is
@@ -796,7 +804,8 @@ class Director:
     def _grace_wait(self, utt, gen) -> bool:
         """config.REPLY_GRACE_S: before the first sound of a reply, wait until REPLY_GRACE_S after the pause that ended the
         child's line, watching for the child going on. True = they did (this turn is dropped, the two parts are answered together)."""
-        if config.REPLY_GRACE_S <= 0 or not utt or getattr(utt, "last_voiced_received", None) is None:
+        early = config.turn_start_ms() < config.END_SILENCE_MS      # the turn began before the pause was long enough (TURN_START_MS)
+        if (config.REPLY_GRACE_S <= 0 and not early) or not utt or getattr(utt, "last_voiced_received", None) is None:
             return False
         until = utt.last_voiced_received + config.END_SILENCE_MS / 1000 + config.REPLY_GRACE_S
         while time.monotonic() < until:
@@ -896,7 +905,7 @@ class Director:
         w = words(said)
         if not w:
             return False
-        u1 = utt.end - config.END_SILENCE_MS / 1000              # when the words were said (wall clock), from first to last
+        u1 = utt.end - config.turn_start_ms() / 1000             # when the words were said (wall clock), from first to last
         u0 = u1 - (utt.speech_ms or 1000 * len(utt.pcm) / config.SAMPLE_RATE) / 1000
         for t0, _toy, text in list(getattr(self.hub, "said_log", ())):
             lw = words(re.sub(r"\{[a-z_]+\}", " ", text))

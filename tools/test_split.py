@@ -181,6 +181,55 @@ class GraceTests(unittest.TestCase):
         self.assertEqual(self.d._gen, gen + 1)
         self.assertIs(self.d._cont[0], self.u)
 
+    def test_an_early_turn_holds_its_first_sound_until_the_pause_is_long_enough(self):
+        """TURN_START_MS: the turn starts 0.2 s into the pause; nothing plays before END_SILENCE_MS, with no grace set."""
+        self.u.last_voiced_received = time.monotonic() - 0.2
+        with patch.object(config, "TURN_START_MS", 200), patch.object(config, "REPLY_GRACE_S", 0.0):
+            t = time.monotonic()
+            self.assertFalse(self.d._grace_wait(self.u, self.d._gen))
+            self.assertGreaterEqual(time.monotonic() - t, (config.END_SILENCE_MS - 200) / 1000 - 0.03)
+
+    def test_an_early_turn_is_dropped_when_the_child_goes_on(self):
+        self.u.last_voiced_received = time.monotonic() - 0.2
+        self.d.segs = {"penny": types.SimpleNamespace(active=True, start=self.u.end + 0.05)}
+        gen = self.d._gen
+        with patch.object(config, "TURN_START_MS", 200):
+            self.assertTrue(self.d._grace_wait(self.u, gen))
+        self.assertIs(self.d._cont[0], self.u)
+
+
+class TurnStartTests(unittest.TestCase):
+    def feed(self, quiet_frames):
+        import queue
+        from brain.vad import Segmenter
+        out = queue.Queue()
+        seg = Segmenter("penny", out)
+        seg.vad = types.SimpleNamespace(is_speech=lambda pcm, _: np.frombuffer(pcm, np.int16).any())
+        for n, loud in ((40, True), (quiet_frames, False)):
+            for _ in range(n):
+                seg.feed(np.full(320, 4000 if loud else 0, np.int16))
+        return out
+
+    def test_the_words_go_to_a_turn_at_turn_start(self):
+        with patch.object(config, "TURN_START_MS", 200):
+            self.assertTrue(self.feed(9).empty())
+            self.assertFalse(self.feed(10).empty())
+
+    def test_off_means_end_silence(self):
+        with patch.object(config, "TURN_START_MS", 0):
+            self.assertTrue(self.feed(config.END_SILENCE_MS // 20 - 1).empty())
+            self.assertFalse(self.feed(config.END_SILENCE_MS // 20).empty())
+            self.assertEqual(config.turn_start_ms(), config.END_SILENCE_MS)
+
+
+class PendingMicTests(unittest.TestCase):
+    def test_a_much_quieter_mic_is_not_waited_for(self):
+        d, _hub, _v = director(Model([]))
+        seg = lambda rms, start=0.0: types.SimpleNamespace(active=True, start=start, voiced=10, voiced_rms=10 * rms)
+        d.segs = {"sage": seg(160), "penny": seg(450), "dyno": seg(300, start=5.0)}
+        self.assertEqual(d._pending_mics(1.0, 320), {"penny"})      # dyno opened after these words ended
+        self.assertEqual(d._pending_mics(1.0, 200), {"sage", "penny"})
+
 
 if __name__ == "__main__":
     unittest.main()

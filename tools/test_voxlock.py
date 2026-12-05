@@ -189,7 +189,8 @@ class VoxLockTests(unittest.TestCase):
         self.assertIsNone(ub.extraction)
         ub.rms, ua.rms = 9000, 100          # sage is the louder copy and wins; it uses dyno's extraction
         q = queue.Queue(); q.put(ua)
-        best = arbitrate(ub, q, expected_toys=["dyno", "sage"])
+        with patch.object(config, "ARBITRATE_BY_SNR", False):     # same tone on both mics: the levels set above decide
+            best = arbitrate(ub, q, expected_toys=["dyno", "sage"])
         self.assertIs(best, ub)
         self.assertIs(best.extraction, ua.extraction)
 

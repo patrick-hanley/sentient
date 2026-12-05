@@ -106,7 +106,7 @@ class Segmenter:
         quiet_ms = self.silence * FRAME_MS
         # too little speech for a line yet: a toy's name before a comma ("Penny, how do you spell friend?") is under the minimum
         # on its own and was thrown away on every mic, so no toy was ever named (live Nov 30). It waits SHORT_HOLD_MS for the rest.
-        if ((quiet_ms >= (config.STORY_END_SILENCE_MS if time.monotonic() < self.story_until else config.END_SILENCE_MS)
+        if ((quiet_ms >= (config.STORY_END_SILENCE_MS if time.monotonic() < self.story_until else config.turn_start_ms())
                 and (enough or quiet_ms >= config.SHORT_HOLD_MS))
                 or len(self.buf) * FRAME_MS >= config.MAX_UTTER_MS):
             ext = None

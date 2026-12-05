@@ -707,6 +707,9 @@ class InputTests(unittest.TestCase):
         self.assertFalse(hub._asked("sage"))
 
     def test_endpoint_profiles_and_host_frame_timestamps(self):
+        p = patch.object(config, "TURN_START_MS", 0)      # the end pause itself (the early start has its own tests in test_split)
+        p.start()
+        self.addCleanup(p.stop)
         for profile, end_ms in (("responsive",400), ("patient",700)):
             config.apply_latency_profile(profile)
             out = queue.Queue()

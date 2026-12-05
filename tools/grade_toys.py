@@ -173,6 +173,7 @@ def build_director(llm, sim, looking=None, notes="", knobs=None):
     from brain import director as D
     D.time = types.SimpleNamespace(time=sim.time, monotonic=sim.monotonic, sleep=sim.sleep)    # the Director's clock = the simulated one
     D.config.PLAY_FILLERS = False
+    D.config.TURN_START_MS = 0       # the simulated clock never moves while the Director sleeps: its wait for the end pause never ends
     hub = FakeHub(sim)
     d = D.Director(hub, FakeVoices(), FakeEyes(looking), llm, {})
     d.turn_log = NoLog()

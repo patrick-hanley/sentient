@@ -138,6 +138,16 @@ NOISE_MULT = 4.0             # speech must be 4x the measured room noise (quiet 
 START_FRAMES = 6             # voiced frames out of last 10 to open an utterance
 VAD_PREROLL_FRAMES = 50      # audio kept before the onset (1 s): a soft first word ("Dyno,") must not be cut
 END_SILENCE_MS = 400
+# Early start (Dec 5): the turn starts after this much silence, END_SILENCE_MS still decides when the child has finished. The model and
+# the voice work in the gap; the first sound waits until END_SILENCE_MS (director._grace_wait) and the turn is dropped and joined to
+# the rest when the child goes on (director._went_on). 0 = the turn starts at END_SILENCE_MS as before. Live Dec 5 (with the ears at
+# EARS_EARLY_MS 80 and director._pending_mics): 38 spoken lines 1.45 -> 1.34 s median, split lines 1.29 -> 1.10 s, 44/44 answered.
+TURN_START_MS = int(os.environ.get("SENTIENT_TURN_START_MS", "200"))
+
+
+def turn_start_ms() -> int:
+    """Silence after which the segmenter hands the words to a turn (vad.Segmenter)."""
+    return min(TURN_START_MS, END_SILENCE_MS) if TURN_START_MS > 0 else END_SILENCE_MS
 MIN_SPEECH_MS = 500
 SHORT_HOLD_MS = int(os.environ.get("SENTIENT_SHORT_HOLD_MS", "1000"))   # speech under the minimum waits this long for more (a name before a comma)
 SYNC_WINDOW_S = 180.0        # clock offset of each toy: estimated from the pings of the last 3 minutes (follows crystal drift)
@@ -214,6 +224,7 @@ MIC_TAIL_S = 0.4             # mics stay muted this long after any toy stops tal
 ARBITRATE_S = 0.12           # upper bound; stop sooner when all online mics have reported
 ARBITRATE_PENDING_S = float(os.environ.get("SENTIENT_ARBITRATE_PENDING_S", "0.6"))   # wait for mics still inside the words (vad.arbitrate)
 ARBITRATE_CUT_S = float(os.environ.get("SENTIENT_ARBITRATE_CUT_S", "0.6"))   # after a cut-in: wait this long for the copy from the mic that made the cut
+PENDING_MIN_RMS = float(os.environ.get("SENTIENT_PENDING_MIN_RMS", "0.7"))   # director._pending_mics: quieter than this share of the first copy: not waited for
 ARBITRATE_SHORT_S = 0.4      # a mic's copy this much shorter than the longest is missing part of the line: not picked, however loud
 
 # Responsive overlaps model, synthesis and playback. Patient preserves the old
@@ -322,7 +333,7 @@ STORY_EARS_MODEL = OFFLINE / "asr/sherpa-onnx-streaming-zipformer-en-20M-2023-02
 EARS = os.environ.get("SENTIENT_EARS", "1") == "1"     # 0 = the language model hears the audio itself, as before Nov 28
 EARS_MODEL = OFFLINE / "asr/sherpa-onnx-nemo-parakeet-tdt-0.6b-v2-int8"
 EARS_THREADS = int(os.environ.get("SENTIENT_EARS_THREADS", "4"))
-EARS_EARLY_MS = int(os.environ.get("SENTIENT_EARS_EARLY_MS", "200"))   # the ears start this long into a pause, on the loudest mic: when the
+EARS_EARLY_MS = int(os.environ.get("SENTIENT_EARS_EARLY_MS", "80"))   # the ears start this long into a pause, on the loudest mic: when the
                              # pause turns out to be the end (END_SILENCE_MS) the words are already written down (0.3 s saved). 0 = off
 STORY_EARS_PAUSE_S = 2.0     # this much silence starts the fast recogniser afresh (a shorter pause only hands its words over: STORY_EARS_QUIET_S)
 STORY_EARS_QUIET_S = 0.45    # the mic quiet for this long after words: a pause. The fast recogniser is flushed and the sounds for those words start (0.3 also fired at commas)
