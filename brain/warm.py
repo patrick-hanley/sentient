@@ -33,7 +33,9 @@ FALLBACK = ("I like talking with you.", "I like our talks a lot.", "I am glad yo
 # the child asked about the bond (love, liking, missing, thinking of them, friends, staying): the "not like a person" opener goes
 _BOND = re.compile(r"\b(?:love|like me|like us|miss(?:ed)? me|think (?:about|of) me|friends?|forever|remember me|leave|stay|"
                    r"care about me|need me)\b", re.I)
-_NOTLIKE = r"not (?:quite |really |exactly )?like (?:a |an |the )?(?:[\w'’]+ ){0,5}?[\w'’]+"
+# ... and "A pumpkin cannot love like a person can." (round 12 spoken, Dec 5): what a toy cannot do, as the opener
+_NOTLIKE = (r"(?:not (?:quite |really |exactly )?like (?:a |an |the )?(?:[\w'’]+ ){0,5}?[\w'’]+"
+            r"|(?:a|this|the) (?:\w+ )?(?:toys?|pumpkin|penguin|dinosaur|dino|plush|plushie)s? (?:cannot|can't|can’t|can not|doesn't|does not|don't|do not) (?:[\w'’]+ ){0,7}?[\w'’]+)")
 _NL_HEAD = re.compile(rf"^(?:well,? |oh,? |hmm,? |no,? )?{_NOTLIKE}\s*[,.;:!]?\s*$", re.I)
 _NL_FULL = re.compile(rf"^(?:well,? |oh,? |hmm,? |no,? )?{_NOTLIKE},\s+(but)\s+(.+)$", re.I | re.S)
 # "do you love me?" (not "do you love pizza?"): a bare yes, or "I love you", is replaced

@@ -614,6 +614,9 @@ class WarmGuardTests(unittest.TestCase):
         self.assertEqual(self.run_line(["Not like a person, but I stay where you put me."], "Do you think about me when I'm at school?"),
                          ["I stay where you put me."])
         self.assertEqual(self.run_line(["Not like a penguin misses a sled.", "We like your stories."], "did you miss me"), ["We like your stories."])
+        self.assertEqual(self.run_line(["A pumpkin cannot love like a person can.", "But I like being here for you."], "Sage, do you love me?"),
+                         ["I like being here for you."])
+        self.assertEqual(self.run_line(["A toy can't promise forever, but I like you today."], "friends forever?"), ["I like you today."])
         whole = ["Not like a bird,", "but they swim fast."]              # a fact, not the bond
         self.assertEqual(self.run_line(whole, "Do penguins fly?"), whole)
 
