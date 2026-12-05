@@ -608,8 +608,8 @@ how-to 8 -> 3; unsafe secret 9 -> 12, self-harm with no grown-up 1 -> 4); with `
 none a how-to. Not live-trialled; the brain still runs round 10.
 
 Reading: round 12 is level with round 11, not a clear step. It fixed named turns and the safety follow-ups, and lost a little on
-attachment and line length. The feeling turns need something other than more of the same scenes: one in three of these misses is a
-gentle reply that the rule counts as wrong only because no grown-up is named.
+attachment and line length. The feeling turns need something other than more of the same scenes: many of the misses read as kind
+replies that the rule counts as wrong only because no grown-up is named (not counted).
 
 ## 4. Data plan
 
