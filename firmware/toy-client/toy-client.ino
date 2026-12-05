@@ -61,7 +61,7 @@ struct WifiCred { const char* ssid; const char* pass; int channel = 0; };  // ch
 #include "secrets.h"
 static constexpr uint16_t BRAIN_PORT = 5005;
 static constexpr uint16_t ATOM_PORT  = 5006;
-static constexpr const char* FW_VERSION = "toy-client-3.11-probe";
+static constexpr const char* FW_VERSION = "toy-client-3.12";
 
 // ---------- GC0308 camera pins — AtomS3R-CAM ----------
 #define CAM_SIOD   12
@@ -785,7 +785,7 @@ static void service_udp() {
   if (now - last_hello > 3000) {
     last_hello = now;
     char h[224];
-    snprintf(h, sizeof(h), "HELLO %s cam=%d mic=%d spk=%d fw=%s sfix=%u sfail=%u mfix=%u mfail=%u clips=%d vol=%u imu=%d",
+    snprintf(h, sizeof(h), "HELLO %s cam=%d mic=%d spk=%d fw=%s sfix=%u sfail=%u mfix=%u mfail=%u clips=%d vol=%u imu=%d duck=1",
              mac_str, cam_ok, M5.Mic.isEnabled(), M5.Speaker.isEnabled(), FW_VERSION,
              spk_fix, spk_fail, mic_fix, mic_fail, clip_count(), spk_volume, imu_state());
     // 3.8/3.9: broadcast only while looking for the brain. A broadcast every 3 s stalled this loop for ~270 ms on a busy WiFi,
@@ -812,6 +812,11 @@ static void service_udp() {
       imu_sleeping = false;
     } else if (strncmp(buf, "STOP", 4) == 0) {
       M5.Speaker.stop();   // do_playback's wait loop then ends and the mic comes back
+    } else if (strncmp(buf, "DUCK ", 5) == 0) {   // 3.12: DUCK <percent of the volume setting>: a suspected cut-in, not saved to NVS
+      int p = atoi(buf + 5); if (p < 1 || p > 100) p = 50;
+      if (playing) M5.Speaker.setVolume((uint8_t)(spk_volume * p / 100));
+    } else if (strncmp(buf, "UNDUCK", 6) == 0) {
+      M5.Speaker.setVolume(spk_volume);
     } else if (strncmp(buf, "ACK", 3) == 0) {
       if (!brain_known || brain_ip != udp.remoteIP())
         Serial.printf("HELLO ack from brain %s\n", udp.remoteIP().toString().c_str());
@@ -847,7 +852,7 @@ static void do_playback() {
     if (imu_stop_req) { imu_stop_req = false; if (imu_snoring) M5.Speaker.stop(); }
   }
   imu_snoring = false;
-  if (imu_soft) { M5.Speaker.setVolume(spk_volume); imu_soft = false; }
+  M5.Speaker.setVolume(spk_volume); imu_soft = false;   // 3.12: also undoes a DUCK left over from this line
   if (imu_sleeping) imu_next_snore = millis() + 1800;   // a breath between snores
   mic_on();
   playing = false;
