@@ -45,6 +45,7 @@ def encode_for_atom(pcm16k: bytes) -> tuple[bytes, str]:
 
 TAIL_FRAMES = int(config.MIC_TAIL_S * 50) + 10   # 20 ms frames: the whole post-playback mic tail and a little more
 MIC_RESTART_GAP_S = 0.15     # no mic packet for this long: the stream stopped and is starting again
+FRAME_MS = 20            # one mic packet
 MIC_RESTART_FRAMES = 2        # ...and its first 40 ms hold the restart click
 
 
@@ -106,6 +107,9 @@ class AtomHub:
     talking = None   # class defaults so a hub built without __init__ (test doubles) still works
     aec = None       # brain.aec.AecManager: other toys' mics hear the talker, the brain subtracts it (docs/aec.md)
     mute_until = 0.0
+    _suspect = None  # duck-then-confirm (config.DUCK_CONFIRM): the cut-in being checked while the talker is lowered
+    _ducked = None   # the toy whose level is lowered right now
+    _duck_vad = None
     """Tracks Atoms, feeds mic frames to `on_audio(toy, pcm)`, plays speech back.
 
     Mics are globally muted while any toy talks (+ MIC_TAIL_S) so toys never
@@ -238,6 +242,74 @@ class AtomHub:
         now = time.time()
         return [t for t in config.TOY_ORDER if t in self.atoms and now - self.atoms[t].last_seen < 10]
 
+    # ---------- duck, then confirm (config.DUCK_CONFIRM) ----------
+    # A suspected cut-in used to stop the toy at once. Now the talking toy is lowered (UDP "DUCK <percent>": firmware 3.12+, a
+    # non-persistent speaker volume, never the NVS-saved /volume) and the stop waits for the child to keep talking
+    # (DUCK_CONFIRM_MS of speech); if the speech stops (DUCK_MISS_MS) or DUCK_WINDOW_MS passes, the level comes back ("UNDUCK").
+    def _can_duck(self) -> bool:
+        a = self.atoms.get(self.talking) if self.talking else None
+        return bool(config.DUCK_CONFIRM and a is not None and a.flags.get("duck") == "1")
+
+    def duck_gain(self) -> float:
+        return 10 ** (config.DUCK_DB / 20)
+
+    def _udp(self, toy: str, msg: bytes) -> None:
+        a = self.atoms.get(toy)
+        if a:
+            self.sock.sendto(msg, (a.ip, self.udp_port_of(a) if a.hport else config.ATOM_PORT))
+
+    def duck(self, toy: str) -> None:
+        pct = max(1, min(100, round(100 * self.duck_gain() ** (1 / config.DUCK_VOL_EXP))))   # volume setting -> amplitude is a power law
+        self._udp(toy, b"DUCK %d" % pct)
+        self._ducked = toy
+        if self.aec is not None:   # the reference follows the speaker: its leftover would otherwise be a loud phantom "child"
+            self.aec.ducked(toy, time.monotonic(), self.duck_gain())
+        log.info("cut-in suspected over %s: lowered to %d%% of its volume (%.0f dB), waiting up to %d ms for the child to go on",
+                 toy, pct, config.DUCK_DB, config.DUCK_WINDOW_MS)
+
+    def unduck(self, toy: str) -> None:
+        if self._ducked != toy:
+            return
+        self._ducked = None
+        self._udp(toy, b"UNDUCK")
+        if self.aec is not None:
+            self.aec.unducked(toy, time.monotonic())
+
+    def _cut_in(self, listener: str, frames, cancelled: bool) -> None:
+        """The detector says a child is talking over the talking toy: cut it, or (when ducking is on and the toy can do it) lower it and check."""
+        if not self._can_duck():
+            self._barge(listener, frames, cancelled)
+            return
+        last = [float(np.sqrt(np.mean(np.asarray(f, np.float32) ** 2))) for f in list(frames)[-6:]]
+        self._suspect = dict(toy=listener, talker=self.talking, frames=list(frames), cancelled=cancelled, n=0, voiced=0, miss=0,
+                             rms=sum(last) / max(1, len(last)))
+        self.duck(self.talking)
+
+    def _suspect_frame(self, toy: str, pcm) -> None:
+        """One more mic frame while a cut-in is being checked: speech from the same mic confirms it, quiet drops it."""
+        s = self._suspect
+        if toy != s["toy"] or s["talker"] != self.talking:
+            if s["talker"] != self.talking:   # the line ended meanwhile
+                self._suspect = None
+            return
+        if self._duck_vad is None:
+            import webrtcvad
+            self._duck_vad = webrtcvad.Vad(config.VAD_AGGRESSIVENESS)
+        s["frames"].append(pcm)
+        s["n"] += 1
+        speech = (float(np.sqrt(np.mean(np.asarray(pcm, np.float32) ** 2))) >= 0.5 * s["rms"]
+                  and self._duck_vad.is_speech(np.asarray(pcm, "<i2").tobytes(), config.SAMPLE_RATE))
+        s["voiced"], s["miss"] = (s["voiced"] + 1, 0) if speech else (s["voiced"], s["miss"] + 1)
+        if s["voiced"] * FRAME_MS >= config.DUCK_CONFIRM_MS:
+            self._suspect = None
+            log.info("cut-in confirmed after %d ms: stopping %s", s["n"] * FRAME_MS, s["talker"])
+            frames = s["frames"] if s["cancelled"] else s["frames"] + [pcm]   # (the loudness path hands on all but the last frame)
+            self._barge(s["toy"], frames, s["cancelled"])
+        elif s["miss"] * FRAME_MS >= config.DUCK_MISS_MS or s["n"] * FRAME_MS >= config.DUCK_WINDOW_MS:
+            self._suspect = None
+            log.info("cut-in not confirmed after %d ms: %s back to its level", s["n"] * FRAME_MS, s["talker"])
+            self.unduck(s["talker"])
+
     def _barge(self, toy: str, frames, cancelled: bool = False) -> None:
         if cancelled:   # echo-cancelled residual from the child's true start (brain/aec.py)
             log.info("barge-in: %s heard the child over %s through the echo canceller: cutting the toy", toy, self.talking)
@@ -331,13 +403,15 @@ class AtomHub:
                     self.on_audio(a.toy, clean)
                 elif (config.BARGE_IN and self.on_barge and self.talking and a.toy != self.talking
                       and not self.force_mute and not self._barged):
-                    if out is not None and out.cancelling:
+                    if self._suspect is not None:   # a cut-in is being checked (the toy is lowered)
+                        self._suspect_frame(a.toy, clean)
+                    elif out is not None and out.cancelling:
                         if out.barge:
-                            self._barge(a.toy, out.barge, cancelled=True)
+                            self._cut_in(a.toy, out.barge, True)
                     else:   # no usable echo model yet for this pair (first ~0.5 s of a clip, no clock sync): loudness-ratio fallback
                         frames = self.barge.feed(a.toy, pcm, self.play_id)
                         if frames:
-                            self._barge(a.toy, frames)
+                            self._cut_in(a.toy, frames, False)
             elif data.startswith(b"HELLO"):
                 parts = data.decode(errors="replace").split()
                 mac = parts[1]
@@ -510,6 +584,7 @@ class AtomHub:
             self.talking = toy
             self.play_id += 1
             self._barged, self._barge_live = False, set()
+            self._suspect = None
             self.floor.agent_start(toy)
             if not open_mics:   # open_mics: a story sound (brain/story.py). The child reads on, so the other toys keep listening
                 self.mute_until = max(self.mute_until, time.time() + dur + 2.0)   # (echo-cancelled; a sound has no words to mishear)
@@ -536,6 +611,8 @@ class AtomHub:
                 if raise_on_error:
                     raise
             finally:
+                self._suspect = None
+                self.unduck(toy)   # whatever ended the line, the next one starts at the toy's own level
                 if not open_mics:
                     self.mute_until = time.time() if self._barged else time.time() + config.MIC_TAIL_S   # cut by the child: listen now
                 if self._barged:

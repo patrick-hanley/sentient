@@ -440,3 +440,36 @@ echo; a speaker that fell silent mid-line while its words were still subtracted)
 Floor 150 is the default from today. The one false cut-in left (penny over dyno, 0.8 s into penny's line, echo share 0.12)
 came right as sage's 12 s line ended: most likely sage's echo tail, which no pair subtracts while penny's pair is the
 active one. That is the next experiment (all live talkers' echo removed at once).
+
+## Dec 5: duck, then confirm (`SENTIENT_DUCK_CONFIRM=1`, off by default, firmware change not made, nothing tried live)
+From an Amazon barge-in patent: a suspected cut-in lowers the talking toy instead of stopping it; it is stopped only if the child
+keeps talking, and the level comes back if not.
+
+**How the level can be changed mid-line.** Every line is played on the Atom: `/play` uploads the whole line into RAM, then
+`M5.Speaker.playRaw`; stored clips (`/playclip`) go the same way. Nothing is streamed, so the brain cannot scale samples in flight.
+`POST /volume` saves to NVS (flash wear), so it is not used. Firmware 3.11 has no other gain path (the only non-persistent
+`setVolume` is the IMU snore, fixed 55%). The smallest firmware change (`toy-client.ino`, not flashed):
+
+```
+// service_udp(): next to "STOP"
+} else if (strncmp(buf, "DUCK ", 5) == 0) {                 // DUCK <percent of the volume setting>, not saved
+  int p = atoi(buf + 5); if (p < 1 || p > 100) p = 50;
+  if (playing) M5.Speaker.setVolume((uint8_t)(spk_volume * p / 100));
+} else if (strncmp(buf, "UNDUCK", 6) == 0) {
+  M5.Speaker.setVolume(spk_volume);
+}
+// do_playback(), after the wait loop: always M5.Speaker.setVolume(spk_volume);   (today only when imu_soft)
+// HELLO: add " duck=1" so the brain knows the toy can do it
+```
+
+**Brain side** (`brain/atoms.py`, done): the detectors (AEC residual run, or the loudness fallback) now only raise a suspicion. With
+the flag on and the talker's HELLO carrying `duck=1`, `_cut_in` sends `DUCK 50` (-12 dB; amplitude follows volume squared, see
+`speaker_ref`), and `_suspect_frame` counts the same mic's frames: `DUCK_CONFIRM_MS` (100) of speech at half the suspicion level
+confirms and `_barge` runs as before with every frame since the start handed on; `DUCK_MISS_MS` (100) without speech, or
+`DUCK_WINDOW_MS` (300), drops it and sends `UNDUCK`. Every line's end also sends `UNDUCK`. Without the flag, or on a toy without
+`duck=1`, a cut-in stops the toy at once as before. The echo reference follows the speaker (`AecManager.ducked/unducked`): without
+that the subtraction leaves a loud negative copy of the toy that looks like a child.
+
+Costs and open points: the stop comes `DUCK_CONFIRM_MS` later than today (the toy is 12 dB down meanwhile); after a dropped
+suspicion the loudness detector re-learns (about 0.5 s blind); whether `setVolume` takes effect inside a running `playRaw` within
+a DMA buffer, the real step size of -12 dB, and `DUCK_LATENCY_S` are unmeasured. Tests: `tools/test_duck.py`.

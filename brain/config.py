@@ -177,6 +177,16 @@ AEC_MIN_SCORE = 6.0          # PHAT peak over the search range's other lags: wea
 AEC_DT_RATIO = 2.0           # residual amplitude over the predicted leftover echo + noise that marks a second voice
 AEC_MIN_RMS = float(os.environ.get("SENTIENT_AEC_MIN_RMS", "150"))          # ...and it must be at least this loud (int16 RMS)
 AEC_BARGE_MS = 120           # ...for this long, mostly speech to webrtcvad, to cut the toy
+# Duck, then confirm (Amazon barge-in patent): a suspected cut-in lowers the talking toy instead of stopping it; it is stopped only if the child
+# keeps talking, and restored if not. Needs firmware with the non-persistent DUCK/UNDUCK UDP commands (HELLO flag duck=1); without it a cut-in
+# stops the toy at once as before. OFF by default.
+DUCK_CONFIRM = os.environ.get("SENTIENT_DUCK_CONFIRM", "0") == "1"
+DUCK_DB = float(os.environ.get("SENTIENT_DUCK_DB", "-12"))           # how far the toy is lowered while the cut-in is checked
+DUCK_WINDOW_MS = int(os.environ.get("SENTIENT_DUCK_WINDOW_MS", "300"))     # give up and restore the level after this long without a confirmation
+DUCK_CONFIRM_MS = int(os.environ.get("SENTIENT_DUCK_CONFIRM_MS", "100"))   # speech this long after the suspicion confirms the cut-in
+DUCK_MISS_MS = int(os.environ.get("SENTIENT_DUCK_MISS_MS", "100"))         # this long without speech and the suspicion is dropped at once
+DUCK_VOL_EXP = 2.0           # speaker amplitude follows the volume setting to this power (the M5 speaker: volume squared, see aec.speaker_ref)
+DUCK_LATENCY_S = 0.05        # DUCK sent -> the speaker is quieter (UDP + one DMA buffer); the echo reference changes then
 AEC_CUT_MIC_CAP = int(os.environ.get("SENTIENT_AEC_CUT_MIC_CAP", "1"))   # 1 = a cut-in needs the mic, not only the leftover, to be loud (aec.py _block)
 AEC_CUT_COH = float(os.environ.get("SENTIENT_AEC_CUT_COH", "0.25"))   # >0: no cut-in when more than this share of the leftover follows the toy's words (aec.echo_share)
 AEC_PREROLL_FRAMES = 35      # residual frames (0.7 s) kept before the first loud one, so a soft first word is not lost ("Dyno, what..." came out as "color shirt...")
@@ -340,6 +350,13 @@ CONTINUE_S = 6.0             # the rest must arrive this soon after the cut
 CONTINUE_GAP_S = 0.25        # quiet put between the two parts
 CONTINUE_HOLD_S = 0.3        # the toy's first sound ("Hmm!") waits this long: it closes every mic, and a child who goes on is then lost
 CONTINUE_ALONE_S = 2.5       # no rest arrived after all (a noise set it off): the first part is answered on its own
+# A pause that splits one sentence in two (3 of 7 lines, live Dec 5). All three are OFF by default (no live test yet).
+CONT_REUSE_EARS = os.environ.get("SENTIENT_CONT_REUSE_EARS", "0") == "1"   # the merged turn keeps the first part's words and writes down only the rest
+                             # (the early ears work on it again): ~0.3 s off the merged reply. See director._ears_text, docs/hearing.md
+UNFINISHED_HOLD_S = float(os.environ.get("SENTIENT_UNFINISHED_HOLD_S", "0"))   # >0: words that end on "and", "because", a comma... wait this long
+                             # for the rest before any model work starts (director.looks_unfinished). 0 = off
+REPLY_GRACE_S = float(os.environ.get("SENTIENT_REPLY_GRACE_S", "0"))   # >0: the first line of a reply is rendered but its audio waits until this long
+                             # after the END_SILENCE_MS pause, so a child who goes on is not talked over. Costs nothing while the reply is later than that anyway
 STORY_START_FAST_S = 4.0     # the fast recogniser heard "I'm going to read you a story" this long (plus the utterance) before the turn: story mode starts
 STORY_END_SILENCE_MS = 600   # while the child reads, a sentence ends after this pause, not END_SILENCE_MS: at 0.4 s a reader's commas cut
                              # it into pieces and a sound started in the middle of the sentence (live Nov 28)

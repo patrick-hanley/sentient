@@ -280,6 +280,7 @@ class Clip:
     t0: float | None = None         # brain time of the first sample out ('PLAYING' in the toy's clock, converted); None until it arrives
     cut: int | None = None          # sample index where the speaker stopped (STOP or PLAYED), or None
     ended: bool = False
+    duck: tuple | None = None       # (sample index, gain): the speaker was lowered from there (config.DUCK_CONFIRM); pcm already carries it
     # Pairs key their per-clip placement by this. They used id(clip): a freed clip's address came back for a new clip, which
     # then took the old clip's placement and had its echo subtracted in the wrong place (replays differed run to run, Dec 1).
     key: int = field(default_factory=lambda: next(_CLIP_KEYS))
@@ -549,6 +550,30 @@ class AecManager:
                     k = int((when - c.t0) * FS)
                     c.cut = k if c.cut is None else min(c.cut, k)
                     c.ended = True
+                    break
+
+    def ducked(self, toy: str, when: float, gain: float):
+        """The brain sent DUCK: from `when` (plus the time the speaker takes) the toy plays `gain` x as loud. The reference follows,
+        or the subtraction would leave a loud negative copy of the toy that webrtcvad hears as a child."""
+        with self.lock:
+            for c in reversed(self.clips.get(toy, [])):
+                if not c.ended and c.t0 is not None and c.duck is None:
+                    k = max(0, int((when + config.DUCK_LATENCY_S - c.t0) * FS))
+                    if k < len(c.pcm):
+                        c.pcm = c.pcm.copy()          # never scale a caller's array
+                        c.pcm[k:] *= gain
+                        c.duck = (k, gain)
+                    break
+
+    def unducked(self, toy: str, when: float):
+        """UNDUCK: full level again from `when`."""
+        with self.lock:
+            for c in reversed(self.clips.get(toy, [])):
+                if c.duck is not None:
+                    k0, gain = c.duck
+                    k = max(k0, int((when + config.DUCK_LATENCY_S - c.t0) * FS))
+                    c.pcm[k:] /= gain
+                    c.duck = None
                     break
 
     def stopped(self, toy: str, when: float):

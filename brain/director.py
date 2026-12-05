@@ -366,6 +366,22 @@ class ReplyLines:
         self._release_ispy(self.heard_text or "")
 
 
+_OPEN_ALWAYS = frozenset("and but because cause 'cause or if when while the a an my your of plus um uh umm uhh".split())
+_OPEN_NO_STOP = frozenset("to with i i'm it's we that so like then".split())   # open only when nothing closes the sentence ("I don't want to." is whole)
+
+
+def looks_unfinished(text: str) -> bool:
+    """Do these words end where a sentence does not? A trailing "and"/"because"/"the", a comma, a dash, a trailing-off "..."."""
+    t = text.strip()
+    if not t or t[-1] in "?!":
+        return False
+    if t[-1] in ",;:-\u2013\u2014" or t.endswith("..."):
+        return True
+    closed = t[-1] in ".\u2026"
+    last = re.sub(r"[^a-z']", "", t.lower().split()[-1])
+    return last in _OPEN_ALWAYS or (last in _OPEN_NO_STOP and not closed)
+
+
 class Director:
     def __init__(self, hub, voices, perceiver, backend, segmenters):
         self.hub, self.voices, self.eyes, self.llm, self.segs = hub, voices, perceiver, backend, segmenters
@@ -724,10 +740,10 @@ class Director:
     def _loop(self):
         while True:
             try:
-                u = self.utter_q.get(timeout=0.5)
+                u = self.utter_q.get(timeout=0.1 if self._cont else 0.5)
             except queue.Empty:
                 c = self._cont
-                if c and time.time() - c[1] > config.CONTINUE_ALONE_S and not self.child_speaking() and not self.paused:
+                if c and time.time() - c[1] > (c[2] if len(c) > 2 else config.CONTINUE_ALONE_S) and not self.child_speaking() and not self.paused:
                     self._cont = None        # nothing more came: the first part is answered as it is
                     self._turn(utt=c[0])
                     continue
@@ -757,7 +773,37 @@ class Director:
             u.arbitrated = time.monotonic()
             self.child_contact()
             log.info("utterance: %s %.1fs rms=%.0f", u.toy, len(u.pcm) / config.SAMPLE_RATE, u.rms)
+            if self._hold_unfinished(u):
+                continue
             self._turn(utt=u)
+
+    def _hold_unfinished(self, u) -> bool:
+        """config.UNFINISHED_HOLD_S: the words written down in the closing pause end on "and", "because", a comma: the child is
+        probably mid-sentence. The turn waits (no model work started) for the rest, which _continued then joins to it; when
+        nothing comes the first part is answered as it is after the hold. Only the early ears' words are looked at: when they are not
+        there in time the turn goes ahead as before, so a single sentence is never slower."""
+        if (config.UNFINISHED_HOLD_S <= 0 or not config.CONTINUE or getattr(u, "continued", False) or self.paused
+                or self._story_on() or getattr(self.hub, "talking", None)):
+            return False
+        text = self._early_text(u)
+        if not text or not looks_unfinished(text):
+            return False
+        u.ears_said = text
+        self._cont = (u, time.time(), config.UNFINISHED_HOLD_S)
+        log.info("the words end open (%r): waiting %.1fs for the rest", text[-24:], config.UNFINISHED_HOLD_S)
+        return True
+
+    def _grace_wait(self, utt, gen) -> bool:
+        """config.REPLY_GRACE_S: before the first sound of a reply, wait until REPLY_GRACE_S after the pause that ended the
+        child's line, watching for the child going on. True = they did (this turn is dropped, the two parts are answered together)."""
+        if config.REPLY_GRACE_S <= 0 or not utt or getattr(utt, "last_voiced_received", None) is None:
+            return False
+        until = utt.last_voiced_received + config.END_SILENCE_MS / 1000 + config.REPLY_GRACE_S
+        while time.monotonic() < until:
+            if self._gen != gen or self._went_on(utt, gen):
+                return True
+            time.sleep(0.02)
+        return False
 
     def _went_on(self, utt, gen) -> bool:
         """The child is talking again and nothing has been answered: drop this turn, the two parts are answered together."""
@@ -784,9 +830,13 @@ class Director:
         # the first part again ("You're my best friend. You're my best friend, Penny.", live Nov 28): only what came after it is kept
         again = int(max(0.0, first.end - u.start) * config.SAMPLE_RATE)
         rest = u.pcm[min(again, max(0, len(u.pcm) - int(0.3 * config.SAMPLE_RATE))):]
+        part2 = u
         u = dataclasses.replace(u, toy=first.toy, start=first.start, pcm=np.concatenate([first.pcm, gap, rest]),
                                 rms=max(first.rms, u.rms), speech_ms=first.speech_ms + u.speech_ms, extraction=None)
         u.continued = True
+        if config.CONT_REUSE_EARS and getattr(first, "ears_said", ""):
+            # the first part is already written down: only the rest needs the ears (_ears_text)
+            u.first_said, u.rest_pcm, u.rest_start, u.rest_toy = first.ears_said, rest, part2.start, part2.toy
         log.info("the child went on: two parts answered as one turn (%.1fs)", len(u.pcm) / config.SAMPLE_RATE)
         return u
 
@@ -869,7 +919,14 @@ class Director:
         e = {"toy": seg.toy, "start": seg.start, "voiced": seg.last_voiced_received, "done": threading.Event(), "text": None}
         pcm = np.concatenate(seg.buf)
         take = None
-        if getattr(seg, "take", None) is not None:      # voice lock: the words so far with other voices taken out
+        c = self._cont
+        e["cropped"] = False
+        if config.CONT_REUSE_EARS and c and time.time() - c[1] <= config.CONTINUE_S:
+            # a first part is held and this is the rest: the segment opens with a second from before its first word, which may hold
+            # the end of the first part again (_continued cuts it the same way). Only the new words go to the ears.
+            again = int(max(0.0, c[0].end - seg.start) * config.SAMPLE_RATE)
+            pcm, e["cropped"] = pcm[min(again, max(0, len(pcm) - int(0.3 * config.SAMPLE_RATE))):], True
+        elif getattr(seg, "take", None) is not None:      # voice lock: the words so far with other voices taken out
             try:
                 take = seg.take.checkpoint()
             except Exception:  # noqa: BLE001
@@ -885,17 +942,41 @@ class Director:
                 e["done"].set()
         threading.Thread(target=run, daemon=True, name="ears-early").start()
 
+    def _early_text(self, utt, rest: bool = False):
+        """The words the early ears (ears_pause) wrote down for this utterance, or None when they did not hear it (another mic, speech
+        since, still running past 1.5 s). rest=True: for the second part of a joined line, from the early ears of that part alone."""
+        e = getattr(self, "_early", None)
+        if not e or utt.last_voiced_received is None or e.get("cropped", False) != rest:
+            return None
+        if rest:
+            if abs(e["start"] - utt.rest_start) >= 0.5:
+                return None
+            toy = utt.rest_toy
+        elif getattr(utt, "continued", False) or abs(e["start"] - utt.start) >= 0.5:
+            return None
+        else:
+            toy = utt.toy
+        # the same mic and nothing said since; or a louder mic (a quieter one can end first and win the turn: live Nov 28,
+        # a third of the turns) that heard the same words to their end or a little further
+        late = e["voiced"] - utt.last_voiced_received
+        if (abs(late) < 0.03 if e["toy"] == toy else -0.1 < late < 0.6):
+            if e["done"].wait(1.5) and e["text"] is not None:
+                return e["text"]
+        return None
+
     def _ears_text(self, utt) -> str:
         """What the ears (brain/hear.py) made of this utterance; nonspeech.clean keeps only the words. Words written down during
-        the closing pause (ears_pause) are used when nothing was said after them."""
-        e = getattr(self, "_early", None)
-        if e and not getattr(utt, "continued", False) and utt.last_voiced_received is not None and abs(e["start"] - utt.start) < 0.5:
-            # the same mic and nothing said since; or a louder mic (a quieter one can end first and win the turn: live Nov 28,
-            # a third of the turns) that heard the same words to their end or a little further
-            late = e["voiced"] - utt.last_voiced_received
-            if (abs(late) < 0.03 if e["toy"] == utt.toy else -0.1 < late < 0.6):
-                if e["done"].wait(1.5) and e["text"] is not None:
-                    return e["text"]
+        the closing pause (ears_pause) are used when nothing was said after them. A line joined after a pause
+        (config.CONT_REUSE_EARS) keeps the words already written for its first part and writes down only the rest."""
+        if config.CONT_REUSE_EARS and getattr(utt, "first_said", None):
+            tail = self._early_text(utt, rest=True)
+            if tail is None:
+                tail = self._names(nonspeech.clean(self.stt.transcribe(utt.rest_pcm)))
+            if tail:
+                return f"{utt.first_said} {tail}"
+        t = self._early_text(utt)
+        if t is not None:
+            return t
         return self._names(nonspeech.clean(self.stt.transcribe(self._locked(getattr(utt, "extraction", None), utt.pcm))))
 
     def _blocked_subject(self, said: str, toy: str) -> bool:
@@ -1125,6 +1206,7 @@ class Director:
                     try:
                         with trace.span("stt_ms"):
                             said = self._ears_text(utt)
+                        utt.ears_said = said      # kept: if the child goes on, the merged turn writes down only the rest (CONT_REUSE_EARS)
                         trace.mark("stt_done_ms")
                     except Exception:  # noqa: BLE001 - the ears must never cost a turn: the model listens itself
                         log.exception("ears failed; the model hears this one itself")
@@ -1279,7 +1361,7 @@ class Director:
             pipeline = SpeechPipeline(self.hub, self.voices, trace, dispatched,
                                       before_play=(lambda: (filler.answer_ready.set(), filler.join())) if filler else None,
                                       cancelled=lambda: self._gen != gen,
-                                      gate=lambda: (self._wait_cue(), bool(utt) and not story_on and self._went_on(utt, gen)))
+                                      gate=lambda: (self._wait_cue(), bool(utt) and not story_on and not stop_now and (self._grace_wait(utt, gen) or self._went_on(utt, gen))))
             deflected = []
 
             def gate(text):
