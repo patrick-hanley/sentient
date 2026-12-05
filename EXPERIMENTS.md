@@ -121,3 +121,18 @@ About 1.2 s average, up to ~2.3 s: Gemma writing line N+1 and Kokoro rendering i
 - Tier B acoustic scoring with the judge; judge calibration on ~20 human-rated runs.
 - Barge-in policy (`hub.stop()`).
 - Jetson Orin Nano for Gemma (published 0.9 s TTFT).
+
+## Speaker EQ re-measured with an independent mic (Dec 5 2026)
+The Oct 28-29 EQ was fitted with the toys' own mics, which could not separate speaker from mic. Re-measured with the Mac's mic
+(log sweeps at 0.08 and 0.30 of full scale, straight to each Atom, volumes 100 and 200; rig `docs/private/hearing/eq/`):
+- **The speakers are linear at volume 100**: the 0.30 sweep came out 11.5 dB louder than the 0.08 one within 1 dB on all three. The
+  compression seen in October was in the Atom mics. At volume 200 the loud sweep is 3-4 dB compressed (clipping; the limiter's job).
+- **Below ~600 Hz the speakers play almost nothing** (-20 to -35 dB). Sage and Penny are also ~11-12 dB down at 1 kHz, Dyno is not.
+  The October curves boosted 250-800 Hz by +6 dB: energy the drivers cannot reproduce, which only fed the limiter.
+- New curves (`brain/speaker_eq.json`, chart `docs/img/speaker-eq-dec5.png`): cut below 500 Hz (-6 to -18 dB), up to +6 dB at
+  630-1250 Hz where the drivers still respond, small trims above (Dyno's 5 kHz peak -3 dB).
+- Speech A/B through the brain (6 lines per toy, Mac mic): EQ on is 0.5-0.7 dB louder, the 630-1250 Hz share of the voice is
+  +2.4 to +3.7 dB (fuller), 4-8 kHz -1.6 to -3.7 dB (less harsh). Echo removal not worse (median ERLE 2.4 -> 3.1 dB on these lines).
+  **EQ on by default** (`SENTIENT_DSP_EQ=0` turns it off). Changing it re-renders and re-uploads the clips on the Atoms at the next start.
+
+![Speaker response and EQ, Dec 5](docs/img/speaker-eq-dec5.png)

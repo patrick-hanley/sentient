@@ -1,6 +1,6 @@
 """Speech conditioning between the TTS engines and the Atoms' speakers. Numpy only (runs on the Pi).
 
-Order in Voices.render: band-limited resample (in tts._resample) -> trim silence -> [level] -> [speaker EQ, off by default] -> soft limit.
+Order in Voices.render: band-limited resample (in tts._resample) -> trim silence -> [level] -> [speaker EQ] -> soft limit.
 Bump VERSION whenever any of it changes: clip ids and the disk cache include it, so the clips stored on the
 Atoms are re-rendered and re-uploaded."""
 from __future__ import annotations
@@ -16,7 +16,7 @@ import numpy as np
 VERSION = 2
 ENABLED = os.environ.get("SENTIENT_DSP", "1") != "0"
 EQ_FILE = Path(__file__).with_name("speaker_eq.json")
-EQ_ENABLED = os.environ.get("SENTIENT_DSP_EQ", "0") == "1"   # off: the Atoms' chain compresses, boosts barely reach the room (EXPERIMENTS.md)
+EQ_ENABLED = os.environ.get("SENTIENT_DSP_EQ", "1") == "1"   # on since Dec 5: curves from the Mac mic (docs/hearing.md "Speaker EQ"); the Oct 29 curves boosted bass the speakers cannot play
 # The toys' speakers clip at 32768 x (100 / volume)^2 (gain rises with volume squared): at 200 most speech peaks were cut flat,
 # loud but distorted and hard to cancel. SENTIENT_SPK_LIMIT=<volume> limits speech smoothly to that point instead (on by default since Dec 1: echo removed 3-6 -> 8-14 dB, 1-3 dB quieter). 0 = off.
 SPK_LIMIT_VOL = float(os.environ.get("SENTIENT_SPK_LIMIT", "200"))
