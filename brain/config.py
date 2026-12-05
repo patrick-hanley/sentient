@@ -352,7 +352,7 @@ CONTINUE_GAP_S = 0.25        # quiet put between the two parts
 CONTINUE_HOLD_S = 0.3        # the toy's first sound ("Hmm!") waits this long: it closes every mic, and a child who goes on is then lost
 CONTINUE_ALONE_S = 2.5       # no rest arrived after all (a noise set it off): the first part is answered on its own
 # A pause that splits one sentence in two (3 of 7 lines, live Dec 5). All three are OFF by default (no live test yet).
-CONT_REUSE_EARS = os.environ.get("SENTIENT_CONT_REUSE_EARS", "0") == "1"   # the merged turn keeps the first part's words and writes down only the rest
+CONT_REUSE_EARS = os.environ.get("SENTIENT_CONT_REUSE_EARS", "1") == "1"   # on Dec 5: live 12+12 split lines, merged reply 1.68 -> 1.31 s median   # the merged turn keeps the first part's words and writes down only the rest
                              # (the early ears work on it again): ~0.3 s off the merged reply. See director._ears_text, docs/hearing.md
 UNFINISHED_HOLD_S = float(os.environ.get("SENTIENT_UNFINISHED_HOLD_S", "0"))   # >0: words that end on "and", "because", a comma... wait this long
                              # for the rest before any model work starts (director.looks_unfinished). 0 = off
