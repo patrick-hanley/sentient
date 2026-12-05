@@ -346,6 +346,7 @@ HEARD_GUARD_REPEAT_S = 12.0  # the same words again this soon after being turned
 # A child who pauses mid-thought ("I'm sad. ... Nobody played with me today.") and goes on over the toy's "Hmm!": the first part
 # is kept and answered together with the rest as ONE turn (it was cut and the rest heard as a fragment, Nov 24-26).
 CONTINUE = os.environ.get("SENTIENT_CONTINUE", "1") == "1"
+ARBITRATE_BY_SNR = os.environ.get("SENTIENT_ARBITRATE_SNR", "1") == "1"   # vad.arbitrate keeps the cleanest copy (speech over its own floor), not the loudest
 CONTINUE_S = 6.0             # the rest must arrive this soon after the cut
 CONTINUE_GAP_S = 0.25        # quiet put between the two parts
 CONTINUE_HOLD_S = 0.3        # the toy's first sound ("Hmm!") waits this long: it closes every mic, and a child who goes on is then lost

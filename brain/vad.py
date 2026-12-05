@@ -174,12 +174,27 @@ def arbitrate(first: Utterance, q: "queue.Queue[Utterance]", expected_toys=None,
     pool = [u for u in copies if u.toy != talker] or copies
     need = max(len(u.pcm) for u in pool) - int(config.ARBITRATE_SHORT_S * config.SAMPLE_RATE)
     best = None
-    for u in pool:   # the first of equally loud copies, as before
-        if len(u.pcm) >= need and (best is None or u.rms > best.rms):
+    by_snr = config.ARBITRATE_BY_SNR and len(pool) > 1
+    score = (lambda u: (round(est_snr(u.pcm), 1), u.rms)) if by_snr else (lambda u: u.rms)
+    for u in pool:   # the first of equally good copies, as before
+        if len(u.pcm) >= need and (best is None or score(u) > score(best)):
             best = u
     if best is not None and best.extraction is None:   # the extractor ran on one mic only: its copy of the same line serves
         best.extraction = next((u.extraction for u in copies if u.extraction is not None), None)
     return best
+
+
+def est_snr(pcm) -> float:
+    """Speech over noise in one copy, with no reference (tools/hearing/multimic_vote.py): the 10th percentile of 20 ms frame
+    levels is the floor, the top 30% of frames the speech. Under noise the loudest copy is often the mic nearest the noise;
+    the cleanest copy cut words wrong 16.3% -> 7.8% with noise 5 dB under the voice, and 27.6% -> 25.2% with a TV 10 dB under
+    (213 recordings, Dec 5). Same in a quiet room (2.9%)."""
+    x = np.frombuffer(pcm, "<i2").astype(np.float32) if isinstance(pcm, (bytes, bytearray)) else np.asarray(pcm, np.float32)
+    n = len(x) // 320
+    if n < 5:
+        return 0.0
+    r = np.sort(np.sqrt((x[:n * 320].reshape(n, 320) ** 2).mean(1)))
+    return float(20 * np.log10((np.sqrt((r[int(.7 * n):] ** 2).mean()) + 1e-6) / (r[max(0, int(.1 * n))] + 1e-6)))
 
 
 def normalize(pcm: np.ndarray, peak: float = 0.7) -> np.ndarray:

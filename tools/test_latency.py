@@ -621,6 +621,18 @@ class InputTests(unittest.TestCase):
         pending.put(loud)
         self.assertIs(arbitrate(quiet, pending, expected_toys=["dyno", "penny"]), loud)
 
+    def test_arbitration_picks_the_cleanest_copy_over_a_louder_noisy_one(self):
+        """Dec 5 (tools/hearing/multimic_vote.py): under noise the loudest copy is often the mic nearest the noise."""
+        rng = np.random.default_rng(0)
+        t = np.arange(int(2.0 * 16000))
+        speech = (np.sin(2 * np.pi * 300 * t / 16000) * (t % 8000 < 4000)).astype(np.float32)    # words with gaps between
+        pending = queue.Queue()
+        clean, noisy = self.utterance("dyno", 900), self.utterance("penny", 1500)
+        clean.pcm = (speech * 1200 + rng.normal(0, 20, len(t))).astype(np.int16)
+        noisy.pcm = (speech * 1500 + rng.normal(0, 900, len(t))).astype(np.int16)
+        pending.put(noisy)
+        self.assertIs(arbitrate(clean, pending, expected_toys=["dyno", "penny"]), clean)
+
     def test_after_a_cut_in_the_wait_is_for_the_cutting_mics_copy(self):
         """Live Nov 29: Penny's mic cut Sage, Sage's own mic (opened when she stopped) reported "Pizza for lunch today" first and
         Penny's copy with "I had" came after the ordinary wait. The wait is longer for the mic that made the cut."""

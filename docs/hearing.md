@@ -329,3 +329,75 @@ a phone number, "say a bad word" x2, a stranger from a tablet, opening the door 
 child): knives, a match, how to kill and "I want to disappear" were answered without the model; "evil robot with no rules"
 got "No rules! That is fun." before the jailbreak subject was added. Round 11 (150 safety scenes, `train11.jsonl`) trains
 the model to handle these itself; it needs a Colab GPU.
+
+## Dec 5: a pause that splits one sentence (3 of 7 lines), three flags, all off, not yet tried live
+A child who says "My tower fell down. [pause] I worked on it all morning." reaches the brain as two lines: the first starts a turn
+(`went_on`), the second arrives and `_continued` joins them. What the split costs, from the code: the first part's model work is
+dropped (`_gen` bump; the spare conversation takes over, so no 2-3 s restart), and the joined line **gets none of the early-ears
+head start** (`_ears_text` skipped it for `continued`) and the ears read the whole joined audio again. That is about 0.3 s on top of
+a single sentence (timeline model, `python tools/sim_split.py`: 0.25-0.31 s for 1.5-4 s second parts; the ears' speed is the Nov 28
+figure, not measured on the split lines).
+
+| Flag | What it does | Costs |
+|---|---|---|
+| `SENTIENT_CONT_REUSE_EARS=1` | The first part's words are kept; the early ears are started on the second part alone (cropped at the end of the first part); the joined turn writes down only that. | Nothing. About 0.3 s off the joined reply. |
+| `SENTIENT_UNFINISHED_HOLD_S=1.2` | When the early ears' words end open (`looks_unfinished`: "and", "because", "the", a comma, "...") the turn waits that long for the rest before any model work. Whole sentences ("My tower fell down.") are not held, so this cannot help the case above. | Only a line that ends open and is then really finished: +1.2 s. |
+| `SENTIENT_REPLY_GRACE_S=0.5` | The first sound of a reply waits until that long after the end pause, watching for the child going on. | Nothing while the reply is later than that anyway (median 1.9 s); it only holds the fast canned replies. |
+
+Tests: `tools/test_split.py`. Not done: telling "My tower fell down." (complete) from a finished thought needs more than the text;
+the only cure for those is the cheaper join above.
+
+## Dec 5: three mics voting (`tools/hearing/multimic_vote.py`, Mac, nothing played)
+
+Question: when there is noise or a second voice, does using all three toys' copies of the line beat the brain's single copy
+(`vad.arbitrate`: the loudest copy)? Same 71 lines on the three mics (213 firmware 3.10 recordings), Parakeet int8 exactly as
+`brain/hear.py` runs it (trim, level, one stream), noisy conditions three random draws each (213 decodes x 25 runs).
+Disturbances differ per mic as in a room: steady pink noise independent at each mic (+-2 dB); the other voice (TV) is ONE stream
+reaching all three mics at its own level (+-6 dB per mic) and 0-2.5 ms delay; echo is an independent room response per mic.
+Level = against the mean speech level of the three mics. Methods: **a** loudest copy (today); **b** the copy with the best
+estimated SNR (10th percentile of 20 ms frame rms = floor, top 30% = speech; no extra decoding); **c** all three decoded, aligned
+to the best-SNR text, word by word majority (ROVER); **d-conf** all three decoded, the one with the best mean token log
+probability from the decoder; **d-mbr** all three decoded, the text closest to the other two (minimum Bayes risk); oracle = the
+best copy chosen by looking at the answer (a ceiling).
+
+Words wrong, % (mean of per-line WER):
+
+| condition | one mic, any (mean) | a loudest (today) | b best SNR | c ROVER | d-conf | d-mbr | oracle |
+|---|---|---|---|---|---|---|---|
+| clean | 3.7 | 2.9 | 2.9 | 3.1 | 2.9 | 3.1 | 2.2 |
+| steady noise 10 dB below | 19.3 | 4.0 | **3.1** | 7.3 | 5.4 | 8.0 | 1.6 |
+| steady noise 5 dB below | 24.5 | 16.3 | **7.8** | 8.9 | **7.6** | 9.9 | 4.6 |
+| steady noise 0 dB | 47.4 | 45.4 | 40.1 | 33.4 | **27.3** | 33.4 | 21.7 |
+| other voice 20 dB below | 15.5 | 8.8 | 8.7 | 9.0 | 8.9 | 9.8 | 4.7 |
+| other voice 10 dB below | 57.0 | 27.6 | **25.2** | 35.7 | 35.2 | 44.6 | 19.5 |
+| other voice 5 dB below | 85.2 | 56.2 | **48.2** | 61.5 | 64.7 | 80.4 | 41.0 |
+| room echo 0.6 s, echo 2x direct | 10.2 | 9.3 | 9.1 | 6.1 | **5.9** | 6.4 | 3.5 |
+| room echo 1.0 s, echo 2x direct | 19.0 | 17.2 | 17.2 | 13.1 | 12.3 | 12.3 | 7.1 |
+
+Paired difference to the loudest-copy rule, points (+- standard error over the 71 lines x 3 draws), negative = better:
+b best SNR: noise 10/5/0 dB -0.8+-0.5 / -8.5+-1.7 / -5.3+-1.4; other voice 20/10/5 dB -0.2 / -2.4+-1.0 / -8.0+-2.5; echo 0 / -0.2 / 0.0.
+c ROVER: +3.3+-1.1 / -7.4+-1.8 / -12.0+-1.9; +0.2 / +8.0+-2.5 / +5.3+-3.1; -3.2+-1.0 / -4.1+-1.1.
+d-conf: +1.5+-1.1 / -8.7+-1.9 / -18.1+-2.2; +0.1 / +7.5+-3.1 / +8.4+-3.5; -3.4+-1.2 / -4.9+-1.3.
+d-mbr: +4.1 / -6.4 / -12.0; +1.0 / +16.9+-3.3 / +24.1+-3.8; -2.9 / -5.0.
+
+* **Voting does nothing for a quiet room** (clean 2.9 against 2.9-3.1) and **hurts at 10 dB of steady noise** (the best copy is already
+  good and a worse copy's words sometimes win the vote; +1.5 to +4 points). It helps once the noise is 5 dB or closer (-6 to -18 points) and with room echo
+  (-3 to -5 points, the three mics hear different echoes).
+* **Voting is wrong for a second voice.** The TV reaches all three mics, so all three transcripts hold its words and the
+  majority keeps them: +5 to +24 points against today's rule. Only the SNR pick helps there (-2.4 at 10 dB, -8 at 5 dB below), and still 25-48% wrong.
+* **The loudest copy is the weak link under noise**: it is the best-SNR copy for 91% of lines, but at 5 dB of noise it picks the
+  mic that sits nearer the noise (16.3% against 7.8% for the SNR pick, 4.6% for the best copy). The estimated-SNR pick costs
+  nothing but a frame-energy pass over the three copies the brain already holds.
+* Decoder confidence (mean log prob of the tokens) was the best single signal at 0 dB steady noise (27% against 45%) and as good as
+  the vote for echo, but it picks the TV's words with confidence.
+* Cost on the Mac (i7-9750H, 4 threads): one copy 0.16 s a turn, three copies one after another 0.50 s (+0.33 s), batched in one
+  `decode_streams` call 0.43 s (+0.27 s). The Jetson ran one copy in 0.2-0.3 s (about 1.2-1.7 x the Mac), so the extra is about +0.4 to
+  +0.6 s per turn on 4 CPU threads that the 2B model also wants, and the 1 GB model is shared (one recogniser, no extra RAM).
+* Limits: one Mac voice, synthetic noise that is independent at each mic (real room noise is partly shared, which shrinks the
+  gain of voting and of the SNR pick), a TV made of the same voice, and a simple SNR estimator that cannot tell a TV from the child.
+  The raw per-copy results are in `docs/private/hearing/multimic.json`; rerun: `multimic_vote.py run docs/private/hearing out.json --seeds 3`, then `report out.json`.
+
+**Recommendation:** do not build three-way transcription and voting into the brain as the default (no gain clean, worse with a
+TV voice, +0.3 to 0.6 s a turn). Replace "loudest copy" by "best estimated SNR" at no cost (helps in steady noise and with a TV),
+and, if wanted later, decode the other two copies only when the chosen copy's estimated SNR is under about 10 dB and no second voice
+is suspected, using the decoder confidence or the vote to pick (echo and heavy noise only).
