@@ -473,3 +473,18 @@ that the subtraction leaves a loud negative copy of the toy that looks like a ch
 Costs and open points: the stop comes `DUCK_CONFIRM_MS` later than today (the toy is 12 dB down meanwhile); after a dropped
 suspicion the loudness detector re-learns (about 0.5 s blind); whether `setVolume` takes effect inside a running `playRaw` within
 a DMA buffer, the real step size of -12 dB, and `DUCK_LATENCY_S` are unmeasured. Tests: `tools/test_duck.py`.
+
+## Dec 5: duck, then confirm, live (firmware 3.12 on all three toys)
+Talk-over test (`docs/private/hearing/cutin/barge.sh`, 21 lines, volume 200, floor 150) against the Dec 1 run with the same rig:
+
+| | Dec 1, stop at once | Duck, miss 100 ms / window 300 ms | Duck, miss 250 ms / window 450 ms |
+|---|---|---|---|
+| Toy stopped | 20/21 | 17/21 | 19/21 |
+| Heard word for word | 14/21 | 13/21 | 15/21 |
+| Words wrong | 13% | 24% | 17% |
+| Median time to stop (from the Mac's command) | 1.98 s | 2.02 s | 2.06 s |
+| False cut-ins, nobody talking | 1 in 67 lines | 0 in 69 | not run |
+
+The ducking itself works (the toy drops 12 dB inside the window), but at 100 ms the check gave up on real interruptions of Sage and
+Penny. At 250/450 ms it is level with stopping at once, not better. **Stays off** (`SENTIENT_DUCK_CONFIRM=0`); the 250/450 settings
+are the defaults for any later try. Worth another look only if false cut-ins come back with real children.

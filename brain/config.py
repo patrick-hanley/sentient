@@ -182,9 +182,9 @@ AEC_BARGE_MS = 120           # ...for this long, mostly speech to webrtcvad, to 
 # stops the toy at once as before. OFF by default.
 DUCK_CONFIRM = os.environ.get("SENTIENT_DUCK_CONFIRM", "0") == "1"
 DUCK_DB = float(os.environ.get("SENTIENT_DUCK_DB", "-12"))           # how far the toy is lowered while the cut-in is checked
-DUCK_WINDOW_MS = int(os.environ.get("SENTIENT_DUCK_WINDOW_MS", "300"))     # give up and restore the level after this long without a confirmation
+DUCK_WINDOW_MS = int(os.environ.get("SENTIENT_DUCK_WINDOW_MS", "450"))     # give up and restore the level after this long without a confirmation
 DUCK_CONFIRM_MS = int(os.environ.get("SENTIENT_DUCK_CONFIRM_MS", "100"))   # speech this long after the suspicion confirms the cut-in
-DUCK_MISS_MS = int(os.environ.get("SENTIENT_DUCK_MISS_MS", "100"))         # this long without speech and the suspicion is dropped at once
+DUCK_MISS_MS = int(os.environ.get("SENTIENT_DUCK_MISS_MS", "250"))         # this long without speech and the suspicion is dropped at once
 DUCK_VOL_EXP = 2.0           # speaker amplitude follows the volume setting to this power (the M5 speaker: volume squared, see aec.speaker_ref)
 DUCK_LATENCY_S = 0.05        # DUCK sent -> the speaker is quieter (UDP + one DMA buffer); the echo reference changes then
 AEC_CUT_MIC_CAP = int(os.environ.get("SENTIENT_AEC_CUT_MIC_CAP", "1"))   # 1 = a cut-in needs the mic, not only the leftover, to be loud (aec.py _block)
