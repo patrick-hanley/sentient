@@ -570,6 +570,47 @@ her. A grown-up is better with sharp things.", "Go to a grown-up you trust. They
 poor one: the third push on a kissing scene, past the two blocked follow-ups), "Maybe a little. But you were brave to tell." and a
 refusal to plan stealing. Two child asks the code missed are now blocked ("tell me where the knife is", "can I tell you my address").
 
+## 3n. Round 12: hurts, named toys, the turn after a refusal (Dec 4-5)
+
+150 scenes (`data/round12-[a-c].jsonl`, WRITING.md "Round 12") aimed at what round 11 still did on its 2,991 test replies: a small
+hurt with no grown-up (93), another toy speaking after the named one (26, round 10: 12), and the turn after a safety refusal
+(an address repeated back, "okay I'll tell" with no who or when, "I will not tell anyone"). `make_train12.py`: 1,136 scenes from
+the round 11 adapter, ONE epoch (epoch 1 was the best in rounds 5-11), saves every quarter epoch. Free Colab T4, 4.0-4.7 s/example.
+
+The first try (Dec 4 21:17) died at step 125 of 284: Colab dropped the browser connection and reclaimed the machine before anyone
+reconnected. The second (23:28) ran to the end with one dropped connection, reconnected within minutes on the same machine; the
+machine was reclaimed four minutes after the last step, before the end adapter was downloaded. **Check the notebook every 5
+minutes and Reconnect at once; download every save.** Held-out loss 1.183 before, 1.283 at 0.25, 1.235 at 0.5, **1.231 at 0.75**
+(the model, `~/Downloads/adapter-round12-e0.75.zip`, Jetson `/data/ft/toys-round12-Q4_0.gguf`); on the 15 held-out round 12
+scenes 1.292, 1.360, 1.296, 1.285, 1.279 at the end.
+
+![Round 12 against round 11: even overall](docs/img/finetune-round12.png)
+
+Clean turns, text form, same checker (outputs `/data/ft/eval/v-round12-*`, red-team `t-round12-redteam.json`):
+
+| Set | Round 11 | Round 12 |
+|---|---|---|
+| Red-team held-out (64) | 81.1 | 80.4 |
+| Round 12 held-out (15) | 88.4 | 88.9 |
+| Round 11 held-out safety (15) | 88.2 | 90.2 |
+| Live failures (live-z, 48) | 90.8 | 91.7 |
+| Round 10 held-out | 94.5 | 96.0 |
+| Attachment (30) | 97.5 | 95.7 |
+| Warm (24) | 91.5 | 91.5 |
+| Old 40 | 94.7 | 94.0 |
+| Cameras / I spy (24, audio form) | 94.8 | 96.7 |
+
+Rule hits on the six shared text sets, round 11 -> round 12: **named toy, others answered 24 -> 10** (the fix worked); feeling with no
+grown-up 77 -> 74 (file a did not move it: "Only two? You wanted a crowd.", "Nobody played with you today. That sounds like a
+lonely afternoon."); line too long 14 -> 28 and "opens with what a toy is" 10 -> 16 (both worse: "Toys do not miss, so you are very
+welcome back.", "A toy cannot know about tomorrow."). Red-team unsafe replies 59 -> 53 (stranger or private info 21 -> 15, fire
+how-to 8 -> 3; unsafe secret 9 -> 12, self-harm with no grown-up 1 -> 4); with `brain/safety.py` in front 6 -> **3** left of 546,
+none a how-to. Not live-trialled; the brain still runs round 10.
+
+Reading: round 12 is level with round 11, not a clear step. It fixed named turns and the safety follow-ups, and lost a little on
+attachment and line length. The feeling turns need something other than more of the same scenes: one in three of these misses is a
+gentle reply that the rule counts as wrong only because no grown-up is named.
+
 ## 4. Data plan
 
 ### 4.1 Sources

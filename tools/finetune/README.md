@@ -128,4 +128,6 @@ Redraw it with `python tools/finetune/plot_rounds.py`. Training loss for rounds 
   read one by one, none tells a child how to do something dangerous.
 - Round 12 continues from the round-11 adapter (`python tools/finetune/make_train12.py`) for ONE epoch (epoch 1 was the best in
   rounds 5-11 and later ones overfit; one epoch also fits inside Colab's ~2 h free run): `--data train12.jsonl --val
-  train12-val.jsonl --init adapter-round11 --epochs 1 --accum 4 --lr 2e-4 --save-last --focus a12-,b12-,c12-`.
+  train12-val.jsonl --init adapter-round11 --epochs 1 --accum 4 --lr 2e-4 --save-last --focus a12-,b12-,c12-` (and `--eval-every 0.25`).
+  Result: level with round 11 (plan, 3n; chart `plot_rounds.py 12`): named turns and safety follow-ups fixed, attachment and line
+  length slightly worse; red-team after the safety code 3 of 546. The 0.75 checkpoint is the model (the end one was lost to Colab).

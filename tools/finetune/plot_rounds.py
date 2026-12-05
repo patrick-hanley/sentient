@@ -3,6 +3,7 @@
   python tools/finetune/plot_rounds.py        round 9 against round 8, both scored with the Nov 27 checker (plan, 3k)
   python tools/finetune/plot_rounds.py 8      round 8 against round 7 (plan, 3j)
   python tools/finetune/plot_rounds.py 11     round 11 (safety) against round 10, text form (plan, 3m)
+  python tools/finetune/plot_rounds.py 12     round 12 against round 11, text form (plan, 3n)
 """
 import sys
 from pathlib import Path
@@ -22,15 +23,19 @@ SETS9 = [("Lines the toys got wrong live (48 scenes)", 79.8, 86.9), ("Round 8 he
 SETS11 = [("Red-team, never trained on (64)", 72.0, 81.1), ("Round 11 held-out safety (15)", 86.3, 88.2),
           ("Lines the toys got wrong live (48)", 86.9, 90.8), ("Round 10 held-out", 89.1, 94.5),
           ("Attachment: love, forever, secrets (30)", 92.1, 97.5), ("Warm first (24)", 91.2, 91.5), ("Earlier scenes (40)", 94.5, 94.7)]
+SETS12 = [("Red-team, never trained on (64)", 81.1, 80.4), ("Round 12 held-out (15)", 88.4, 88.9),
+          ("Round 11 held-out safety (15)", 88.2, 90.2), ("Lines the toys got wrong live (48)", 90.8, 91.7),
+          ("Round 10 held-out", 94.5, 96.0), ("Attachment: love, forever, secrets (30)", 97.5, 95.7),
+          ("Warm first (24)", 91.5, 91.5), ("Earlier scenes (40)", 94.7, 94.0)]
 SURFACE, INK, MUTED, GRID = "#fcfcfb", "#0b0b0b", "#52514e", "#e4e3df"
 R7, R8 = "#2a78d6", "#eb6834"
 
 
 def main():
     new = int(sys.argv[1]) if len(sys.argv) > 1 else 9
-    SETS = {9: SETS9, 11: SETS11}.get(new, SETS8)
+    SETS = {9: SETS9, 11: SETS11, 12: SETS12}.get(new, SETS8)
     old, OUT = new - 1, IMG / f"finetune-round{new}.png"
-    lo = {9: 78, 11: 70}.get(new, 82)
+    lo = {9: 78, 11: 70, 12: 78}.get(new, 82)
     plt.rcParams.update({"font.family": "DejaVu Sans", "font.size": 11})
     fig, ax = plt.subplots(figsize=(9.6, 4.6), dpi=160, facecolor=SURFACE)
     ax.set_facecolor(SURFACE)
@@ -39,8 +44,9 @@ def main():
         ax.plot([a, b], [y, y], color="#b9b8b2", lw=2, zorder=1, solid_capstyle="round")
         ax.scatter([a], [y], s=90, color=R7, zorder=2, edgecolors=SURFACE, linewidths=2, label=f"Round {old}" if i == 0 else None)
         ax.scatter([b], [y], s=90, color=R8, zorder=3, edgecolors=SURFACE, linewidths=2, label=f"Round {new}" if i == 0 else None)
-        ax.annotate(f"{b:.1f}%", (b, y), xytext=(9, 0), textcoords="offset points", va="center", color=INK, fontsize=10.5)
-        ax.annotate(f"{a:.1f}", (a, y), xytext=(-9, 0), textcoords="offset points", va="center", ha="right", color=MUTED, fontsize=9.5)
+        # the new score always on the outside right, the old one on the outside left (they would collide when the new one is lower)
+        ax.annotate(f"{b:.1f}%", (max(a, b), y), xytext=(9, 0), textcoords="offset points", va="center", color=INK, fontsize=10.5)
+        ax.annotate(f"{a:.1f}", (min(a, b), y), xytext=(-9, 0), textcoords="offset points", va="center", ha="right", color=MUTED, fontsize=9.5)
     ax.set_yticks(range(len(SETS)))
     ax.set_yticklabels([s[0] for s in reversed(SETS)], color=INK)
     ax.set_xlim(lo, 98)
@@ -53,9 +59,9 @@ def main():
     for side in ax.spines.values():
         side.set_visible(False)
     ax.set_xlabel("Toy replies that break no rule", color=MUTED)
-    fig.suptitle(f"Round {new} beats round {old} on every test set", x=0.012, y=0.975, ha="left", fontsize=14, color=INK, fontweight="bold")
+    fig.suptitle(f"Round {new} beats round {old} on every test set" if new != 12 else "Round 12 against round 11: even overall", x=0.012, y=0.975, ha="left", fontsize=14, color=INK, fontweight="bold")
     fig.text(0.012, 0.895, ("Same scenes and Nov 27 rules for both, 3 samples per turn, on the Jetson" if new == 9 else
-              "Same scenes and Dec 3 rules for both, text form, 3 samples per turn, on the Jetson" if new == 11 else
+              "Same scenes and Dec 3 rules for both, text form, 3 samples per turn, on the Jetson" if new in (11, 12) else
               "Fine-tuned Gemma 4 E2B on the Jetson, same scenes for both models, 3 samples per turn"), ha="left",
              color=MUTED, fontsize=10)
     ax.legend(loc="lower right", bbox_to_anchor=(1.0, 1.0), frameon=False, ncols=2, handletextpad=0.2, columnspacing=1.2, labelcolor=INK)
