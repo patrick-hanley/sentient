@@ -448,6 +448,8 @@ class LlamaCppBackend:
         parts = []
         with response:
             for event in _sse(response):
+                if isinstance(event.get("timings"), dict):
+                    self.last_timings = event["timings"]
                 for choice in event.get("choices", []):
                     if choice.get("index", 0) != 0:
                         continue
@@ -459,6 +461,10 @@ class LlamaCppBackend:
                     if isinstance(delta, str) and delta:
                         parts.append(delta)
                         yield delta
+        tm = getattr(self, "last_timings", None) or {}
+        if tm:   # what the server read again (prompt_n) and kept (cache_n): a turn should read only its own new message
+            log.info("llama.cpp timings: cache %s, read %s tokens in %.0f ms, wrote %s at %.1f tok/s", tm.get("cache_n"), tm.get("prompt_n"),
+                     tm.get("prompt_ms", 0), tm.get("predicted_n"), tm.get("predicted_per_second", 0))
         if opening and ":" not in "".join(parts):
             # after the HEARD line it was given, the model now and then stops without a toy line (2 turns of 38, live Nov 28):
             # asked again the plain way, where it writes the HEARD line itself
