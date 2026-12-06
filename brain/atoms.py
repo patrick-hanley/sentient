@@ -642,6 +642,8 @@ class AtomHub:
             return 0.0
         body, query = encode_for_atom(pcm)
         ref = wire_to_ref(body, config.PLAY_CODEC if config.PLAY_CODEC == "ulaw" else "pcm", config.PLAY_RATE) if self.aec is not None else None
+        if config.PLAY_LEAD_MS > 0:      # firmware 3.13+: playback starts once this much has arrived (older firmware ignores it)
+            query += f"&lead={config.PLAY_LEAD_MS}"
         self._send(toy, f"http://{a.base}/play?{query}", body, dur, f"{len(body) // 1024} KB {query}",
                    on_dispatch=on_dispatch, raise_on_error=raise_on_error, ref=ref, open_mics=open_mics)
         return dur

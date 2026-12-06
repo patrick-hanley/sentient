@@ -570,7 +570,7 @@ class LocalHTTPTests(unittest.TestCase):
             self.assertEqual(director.last_trace['status'],'ok')
             self.assertEqual(len(received),2)
             expected, query = encode_for_atom(b'\0\0'*320)
-            self.assertTrue(all(path=='/play?'+query and pcm==expected for path,pcm in received))
+            self.assertTrue(all(path=='/play?'+query+(f'&lead={config.PLAY_LEAD_MS}' if config.PLAY_LEAD_MS else '') and pcm==expected for path,pcm in received))
             self.assertTrue(requests[0]['stream'])
             if backend_class is GenieXBackend:
                 self.assertEqual(requests[0]['model'],config.GENIEX_MODEL)

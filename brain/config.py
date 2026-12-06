@@ -51,6 +51,9 @@ SAMPLE_RATE = 16000
 # Speech sent to the Atoms: "ulaw" = 8-bit G.711 (half the bytes of "pcm"). PLAY_RATE 8000 halves it again
 # (telephone quality; fine on the tiny speaker if the network is very slow).
 PLAY_CODEC = "ulaw"
+PLAY_LEAD_MS = int(os.environ.get("SENTIENT_PLAY_LEAD_MS", "250"))   # >0 (firmware 3.13+): a toy starts a line once this much of it has
+                             # arrived instead of after the whole upload: live Dec 5, upload to first sample 203 -> 95 ms, 38 spoken lines 1.38 -> 1.29 s median,
+                             # no extra gaps on the Mac mic. 0 = whole upload first
 PLAY_RATE = 16000            # 16000 on a local AP (Mac hotspot / Pi / Jetson); 8000 on a phone hotspot (~250 ms RTT)
 
 # ---- toys ----

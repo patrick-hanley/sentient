@@ -61,7 +61,7 @@ struct WifiCred { const char* ssid; const char* pass; int channel = 0; };  // ch
 #include "secrets.h"
 static constexpr uint16_t BRAIN_PORT = 5005;
 static constexpr uint16_t ATOM_PORT  = 5006;
-static constexpr const char* FW_VERSION = "toy-client-3.12";
+static constexpr const char* FW_VERSION = "toy-client-3.13";
 
 // ---------- GC0308 camera pins — AtomS3R-CAM ----------
 #define CAM_SIOD   12
@@ -314,10 +314,12 @@ static bool query_is(httpd_req_t* req, const char* key, const char* want) {
 }
 
 // Queue play_buf[0..got) for loop(), wait until the speaker is done, then reply.
-static esp_err_t play_and_reply(httpd_req_t* req, size_t got, uint32_t rate) {
-  play_len = got;
-  play_rate = rate;
-  play_pending = true;                       // loop() picks it up (mic/speaker switch stays on one task)
+static esp_err_t play_and_reply(httpd_req_t* req, size_t got, uint32_t rate, bool started = false) {
+  if (!started) {
+    play_len = got;
+    play_rate = rate;
+    play_pending = true;                     // loop() picks it up (mic/speaker switch stays on one task)
+  }
   uint32_t limit = millis() + play_len * 1000 / rate + 5000;
   while ((play_pending || playing) && millis() < limit) delay(5);
   rx_busy = false;
@@ -352,6 +354,12 @@ static esp_err_t play_handler(httpd_req_t* req) {
   size_t got = 0;                                        // samples stored
   static uint8_t chunk[1024];                            // static: keeps the httpd task stack small
   size_t total = 0;                                      // bytes read
+  // 3.13: lead=<ms> plays the line once that much has arrived; the rest keeps arriving while it plays (WiFi brings it more than
+  // 10x faster than it is spoken). Waiting for the whole upload cost ~200 ms before the first word (live Dec 5). What has not
+  // arrived yet is silence, so a stalled network gives a gap, never old audio.
+  const uint32_t lead_ms = query_int(req, "lead", 0);
+  const size_t lead = lead_ms ? (size_t)((uint64_t)rate * lead_ms / 1000) : 0;
+  bool started = false;
   while (total < req->content_len) {
     size_t want = req->content_len - total;
     if (want > sizeof(chunk)) want = sizeof(chunk);
@@ -359,14 +367,25 @@ static esp_err_t play_handler(httpd_req_t* req) {
     if (want == 0) want = 1;
     int r = httpd_req_recv(req, (char*)chunk, want);
     if (r == HTTPD_SOCK_ERR_TIMEOUT) continue;
-    if (r <= 0) { rx_busy = false; httpd_resp_send_err(req, HTTPD_400_BAD_REQUEST, "recv"); return ESP_FAIL; }
+    if (r <= 0) {
+      if (started) { uint32_t lim = millis() + 35000; while ((play_pending || playing) && millis() < lim) delay(5); }   // the rest is silence
+      rx_busy = false; httpd_resp_send_err(req, HTTPD_400_BAD_REQUEST, "recv"); return ESP_FAIL;
+    }
     total += r;
     if (ulaw) {
       for (int i = 0; i < r && got < samples; ++i) play_buf[got++] = ulaw_decode(chunk[i]);
     } else {
       for (int i = 0; i + 1 < r && got < samples; i += 2) play_buf[got++] = (int16_t)(chunk[i] | (chunk[i + 1] << 8));
     }
+    if (lead && !started && got >= lead && got < samples) {
+      memset(play_buf + got, 0, (samples - got) * sizeof(int16_t));
+      play_len = samples;
+      play_rate = rate;
+      play_pending = true;                               // loop() starts the speaker while the rest arrives
+      started = true;
+    }
   }
+  if (started) return play_and_reply(req, samples, rate, true);
   return play_and_reply(req, got, rate);
 }
 
