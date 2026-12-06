@@ -1206,6 +1206,7 @@ class Director:
             stt = stt if utt and stt is not None and stt.ok else None
             hears = self.llm.hears_audio
             if utt:
+                getattr(self.llm, "prime", lambda: None)()   # the model reads what it can of the next message while the ears work
                 vox = self._start_voice(utt, toy)     # who is talking: a voice print, in parallel with the prompt (~85 ms)
                 wav = self._wav(utt.pcm)
                 debugrec.save("in", toy, normalize(utt.pcm).tobytes())

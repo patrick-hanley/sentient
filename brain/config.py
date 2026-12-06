@@ -22,6 +22,8 @@ LLAMA_URL = os.environ.get("SENTIENT_LLAMA_URL", "http://127.0.0.1:8081").rstrip
 LLAMA_MMPROJ = os.environ.get("SENTIENT_LLAMA_MMPROJ", "0") == "1"   # 1 = load the audio/image encoder (557 MB) into llama-server; off since Dec 1: the Parakeet ears give text
 LLAMA_AUDIO = os.environ.get("SENTIENT_LLAMA_AUDIO", "0") == "1"   # llama.cpp hears the child directly (mmproj audio encoder), no Whisper; GPU when the brain runs on one
 LLAMA_PREFILL = os.environ.get("SENTIENT_LLAMA_PREFILL", "0") == "1"   # see LlamaCppBackend.prefill_heard
+LLAMA_READ_AHEAD = os.environ.get("SENTIENT_LLAMA_READ_AHEAD", "1") == "1"   # see LlamaCppBackend.read_ahead
+LLAMA_AHEAD_TIMEOUT_S = float(os.environ.get("SENTIENT_LLAMA_AHEAD_TIMEOUT_S", "6"))
 LLAMA_LORA = os.environ.get("SENTIENT_LLAMA_LORA", "")             # a GGUF LoRA adapter (tools/finetune): the fine-tune path, see gemma-kids-social-model-plan.md
 LLAMA_SERVER = os.environ.get("SENTIENT_LLAMA_SERVER", "")         # llama-server binary when it is not on PATH (Jetson: /data/build/llama.cpp/build/bin/llama-server)
 GENIEX_URL = os.environ.get("SENTIENT_GENIEX_URL", "http://127.0.0.1:18181").rstrip("/")

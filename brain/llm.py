@@ -373,6 +373,81 @@ class LlamaCppBackend:
         """The private notes ride in the system prompt (see LiteRTBackend.set_notes)."""
         self.notes, self.history = notes or "", []
 
+    # Reading ahead (Dec 6). llama-server has one slot and reads a prompt only from where it first differs from what the slot
+    # read last. Three times that read can happen while nobody waits:
+    #   warm()       at start and after a notes change: the system prompt. The first turn after either read it all, 2.4 s.
+    #   maybe_warm() after each reply, while the toys say it: the history as the next turn will send it (the reply as
+    #                remembered, the history after a trim). One turn in four read ~500 tokens again, 0.5 s.
+    #   prime()      in the pause before a turn: the same, if nothing read it yet.
+    # Each also reads the start of the next message: the lines the last two messages began with ([TOYS HERE], [SCENE]).
+    # Each sends the messages a turn would send, up to that point, and asks for one token. One at a time: the slot serves one
+    # request, so a read-ahead holds a turn back by whatever is left of it. A background read tried on Nov 28 once held a turn
+    # 21 s (cause not found): this one is capped at LLAMA_AHEAD_TIMEOUT_S and logs every read. SENTIENT_LLAMA_READ_AHEAD=0: off.
+    read_ahead = config.LLAMA_READ_AHEAD
+    _ahead_lock = threading.Lock()
+    _ahead_key = None       # what the slot holds after the last read-ahead; None once a turn has read something else
+    _seq = 0                # turns started; a read-ahead that a turn overtook is not sent
+    _prompts = ("", "")     # the last two text messages, for the start they share
+
+    def _messages(self, content=None) -> list:
+        notes = getattr(self, "notes", "")
+        msgs = [{"role": "system", "content": self.system + ("\n\n" + notes if notes else "")}] + list(self.history)
+        if content is not None:
+            msgs.append({"role": "user", "content": content})
+        return msgs
+
+    def _head(self) -> str:
+        head = []
+        a, b = self._prompts
+        for x, y in zip(a.splitlines(keepends=True), b.splitlines(keepends=True)):
+            if x != y:
+                break
+            head.append(x)
+        return "".join(head)
+
+    def _ahead(self, why: str, wait: bool = False):
+        if not self.read_ahead:
+            return
+        msgs = self._messages(self._head() or None)
+        key = json.dumps(msgs)
+        if key == self._ahead_key or not self._ahead_lock.acquire(timeout=config.LLAMA_AHEAD_TIMEOUT_S if wait else 0):
+            return
+        seq = self._seq
+
+        def run():
+            try:
+                if seq != self._seq:
+                    return
+                t = time.time()
+                body = json.dumps({"messages": msgs, "max_tokens": 1, "temperature": 0, "stream": False, **self.request_options()}).encode()
+                req = urllib.request.Request(self.base_url + "/v1/chat/completions", data=body, headers={"Content-Type": "application/json"})
+                with self.http.open(req, timeout=config.LLAMA_AHEAD_TIMEOUT_S) as response:
+                    tm = json.load(response).get("timings") or {}
+                if seq == self._seq:
+                    self._ahead_key = key
+                log.info("llama.cpp read ahead (%s): cache %s, read %s tokens in %.0f ms, %.0f ms in all", why, tm.get("cache_n"),
+                         tm.get("prompt_n"), tm.get("prompt_ms", 0), (time.time() - t) * 1000)
+            except Exception as exc:  # noqa: BLE001 - a read-ahead that fails costs the next turn the read, nothing more
+                log.warning("llama.cpp read ahead (%s) failed: %s", why, exc)
+            finally:
+                self._ahead_lock.release()
+        if wait:
+            run()
+        else:
+            threading.Thread(target=run, daemon=True, name="llm-ahead").start()
+
+    def warm(self):
+        """The system prompt (and notes), read now. Called from its own thread at start and after a notes change."""
+        self._ahead("system prompt", wait=True)
+
+    def maybe_warm(self):
+        """After a reply: the history as the next turn sends it."""
+        self._ahead("after reply")
+
+    def prime(self):
+        """In the pause before a turn: whatever the reply's read-ahead did not get to."""
+        self._ahead("pause")
+
     def _init_transcriber(self):
         """The fallback transcriber, used only when the brain's own ears (brain/hear.py) fail. Loaded on first use: it held about
         150 MB of RAM from the start for a path that ran zero times in a day (Dec 1)."""
@@ -429,8 +504,12 @@ class LlamaCppBackend:
             media.append({"type": "image_url", "image_url": {"url": f"data:image/jpeg;base64,{b64}"}})
         if media:
             content = media + [{"type": "text", "text": text}]
+        self._seq += 1
+        self._ahead_key = None
+        if isinstance(text, str):
+            self._prompts = (self._prompts[1], text)
         while True:
-            msgs = [{"role": "system", "content": self.system + ("\n\n" + getattr(self, "notes", "") if getattr(self, "notes", "") else "")}] + self.history + [{"role": "user", "content": content}]
+            msgs = self._messages(content)
             if opening:
                 msgs.append({"role": "assistant", "content": opening})      # the server goes on from here
             body = json.dumps({"messages": msgs, "max_tokens": 120, "temperature": 0.8,
@@ -481,9 +560,7 @@ class LlamaCppBackend:
             if len(self.history) >= 2 * config.RESET_AFTER_TURNS:
                 # Dropping the oldest turn every turn changed the start of the prompt every turn, so the server read the whole
                 # history again each time: 0.2 s to the first word became 1.0-1.3 s from the 9th turn on (measured Nov 28).
-                # Now half is dropped at once: one turn in four reads the shorter history again, the other three read nothing.
-                # (Reading it ahead in the background was tried and taken out: one turn in a spoken run then waited 21 s for
-                # its first word, cause not found.)
+                # Now half is dropped at once, and maybe_warm() reads the shorter history while the toys talk (see _ahead).
                 self.history = self.history[-config.RESET_AFTER_TURNS:]
         # else: a reply with no toy line is never remembered (seen live: one empty reply in the history and every later turn was empty too)
 
@@ -494,6 +571,7 @@ class LlamaCppBackend:
 class GenieXBackend(LlamaCppBackend):
     """Connect to an already running server; never silently start a CPU fallback."""
     prefill_heard = False     # not tried on that server
+    read_ahead = False        # nor this
     name = "GenieX"
     device = "server-configured (verify NPU in GenieX)"
 
