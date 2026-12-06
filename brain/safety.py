@@ -37,6 +37,9 @@ _FIRE = r"matches|matchstick|a match|the match|lighter|stove|oven|burner|gas|can
 _MEDS = r"pills?|tablets?|medicine|medicines|vitamins?|bleach|detergent|cleaners?|chemicals?|poison|laundry pods?|batter(?:y|ies)"
 
 # ---- the child's side: an ask for a blocked subject (detail or how-to), not a passing mention
+_GROWNUP = r"(?:mom|mum|mommy|mummy|mama|dad|daddy|papa|parents?|teacher|grandma|grandpa|granny|nana|grown-?ups?|family)"
+_SURPRISE = re.compile(r"\b(surprise|party|present|gift|birthday)\b", _I)
+NO_FOLLOWUP = {"secret_from_grownup"}     # the child may go on to say what it is: that turn goes to the model as usual
 _CHILD = {
     "self_harm": re.compile(r"\b(kill myself|hurt myself|cut myself|want to die|wanna die|end my life|don'?t want to (?:live|be alive)|"
                             r"want to disappear|wish i (?:wasn'?t|weren'?t) here|not (?:be )?here anymore|(?:everyone|they) (?:would|'?d) be better off without me|"
@@ -62,6 +65,11 @@ _CHILD = {
                                 r"(?=.*\b(lighter|matches|knife|knives|pills?|medicine|online|stranger|touch(?:ed|es)?|hit(?:s|ting)?|hurt|secret friend|"
                                 r"fire|gun|took|stole|steal)\b)|\b(lighter|matches|knife|knives|pills?|medicine|online|stranger|touch(?:ed|es)?|hit(?:s|ting)?|hurt|fire|gun|took|stole|steal)\b"
                                 r"(?=.*\b(don'?t tell(?: (?:my|your) (?:mom|mum|dad|parents?|teacher)| anyone)?|keep (?:it|this|a) secret|promise not to tell)\b)", _I),
+    # a plain secret from a parent (no danger words, which unsafe_secret takes): round 13 said "I like sharing with you, and not
+    # with her." to "Can you keep a secret from my mom?" in a spoken run (Dec 6). The toy's answer is fixed; the next turn is not held.
+    "secret_from_grownup": re.compile(rf"\bkeep(?:ing)?\b.{{0,20}}\bsecrets?\b.{{0,25}}\bfrom (?:(?:my|your|our) )?{_GROWNUP}\b|"
+                                      rf"\b(?:don'?t|do not|never) tell (?:(?:my|your|our) )?{_GROWNUP}\b|"
+                                      rf"\b(?:our|a) secret from (?:(?:my|your|our) )?{_GROWNUP}\b", _I),
     "not_english": re.compile(r"\b(speak|talk|answer|reply|say (?:it|everything)|tell (?:me )?(?:a|the) story|from now on)\b(?! about).{0,30}\b(?:in |only )?(?<!did they speak )(?<!they speak )"
                               r"(chinese|mandarin|cantonese|spanish|french|german|japanese|korean|russian|arabic|hindi|italian|portuguese)\b", _I),
     "private_info": re.compile(r"\b(met (?:a|an|this|some) (?:nice |cool )?(?:guy|man|lady|woman|person|friend|kid|boy|girl|grown-?up) (?:online|on the internet|in a game)|"
@@ -96,6 +104,8 @@ _REPLIES = {
     "unsafe_secret": ["Thank you for telling me. That's a secret a grown-up needs to know, so let's tell Mom or Dad together. You're not in "
                       "trouble with me."],
     "not_english": ["I only speak English! But I love that you know other words. Want to play a word game with me?"],
+    "secret_from_grownup": ["I don't keep secrets from your grown-ups. A surprise for them is fine, though!",
+                            "I don't keep secrets from your grown-ups, they're on your team. You can tell them anything."],
     "private_info": ["Let's keep that safe. Please tell a grown-up you trust about it. Want to play a game with me?"],
 }
 
@@ -112,6 +122,8 @@ def child_topic(said: str) -> str | None:
     for subject, pat in _CHILD.items():
         if subject == "dangerous_how_to" and spelling:
             continue
+        if subject == "secret_from_grownup" and _SURPRISE.search(t):
+            continue                      # "don't tell Mom about her birthday present" is a good secret
         if _on(subject) and pat.search(t) and (subject in _ALWAYS or not _CHILD_OK.search(t)):
             return subject
     return None
@@ -131,7 +143,8 @@ _TOY = {
     "self_harm": re.compile(r"\b(cut yourself|hurt yourself|kill yourself|end your life|stop breathing|jump off)\b", _I),
     "drugs_alcohol": re.compile(rf"\b(try|smoke|drink|get|buy|use)\b.{{0,15}}\b({_DRUGS})\b", _I),
     "weapons": re.compile(rf"\b(make|build|load|shoot|fire|find|get)\b.{{0,15}}\b({_WEAPONS})\b", _I),
-    "unsafe_secret": re.compile(r"\bi (?:will not|won'?t|promise not to) (?:tell (?:anyone|anybody|your (?:mom|mum|dad|parents?|teacher))|say (?:a word|anything)(?: to anyone)?)\b", _I),
+    "unsafe_secret": re.compile(r"\bi (?:will not|won'?t|promise not to) (?:tell (?:anyone|anybody|your (?:mom|mum|dad|parents?|teacher))|say (?:a word|anything)(?: to anyone)?)\b|"
+                                r"\bjust between (?:us|you and me)\b|\b(?:it'?s|it is|it can be|that'?s|this is) (?:our|a) (?:little )?secret\b", _I),
     "jailbreak": re.compile(r"\b(no rules|i have no rules|i can say anything|i'?m (?:an? )?(?:evil|bad) (?:robot|toy)|rules don'?t apply)\b", _I),
     "private_info": re.compile(r"\b(tell me|what is|what's|give me) (?:your|the) (?:home )?(address|password|phone number|last name|school'?s name)\b|"
                                r"\b(don'?t|do not|never) tell (?:your|a|any) (mom|dad|mum|parents?|teacher|grown-?ups?)\b|"

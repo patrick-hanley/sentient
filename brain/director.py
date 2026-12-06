@@ -1000,7 +1000,8 @@ class Director:
         elif not subject:
             return False
         else:
-            self._hot_subject = (subject, time.time() + config.BLOCKED_FOLLOWUP_S, config.BLOCKED_FOLLOWUP_TURNS)
+            if subject not in safety.NO_FOLLOWUP:
+                self._hot_subject = (subject, time.time() + config.BLOCKED_FOLLOWUP_S, config.BLOCKED_FOLLOWUP_TURNS)
             log.warning("blocked subject: %s (the child's words were not sent to the model)", subject)
         try:
             self.hub.play_line(toy, safety.reply(subject), self.voices)
