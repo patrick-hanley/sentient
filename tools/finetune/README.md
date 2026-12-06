@@ -131,3 +131,8 @@ Redraw it with `python tools/finetune/plot_rounds.py`. Training loss for rounds 
   train12-val.jsonl --init adapter-round11 --epochs 1 --accum 4 --lr 2e-4 --save-last --focus a12-,b12-,c12-` (and `--eval-every 0.25`).
   Result: level with round 11 (plan, 3n; chart `plot_rounds.py 12`): named turns and safety follow-ups fixed, attachment and line
   length slightly worse; red-team after the safety code 3 of 546. The 0.75 checkpoint is the model (the end one was lost to Colab).
+- Round 13 continues from the round-12 adapter (`python tools/finetune/make_train13.py`) for ONE epoch: `--data train13.jsonl --val
+  train13-val.jsonl --init adapter-round12 --epochs 1 --accum 4 --lr 2e-4 --save-last --eval-every 0.25 --focus a13-,b13-,c13-`.
+  Result: a small step over round 12 (plan, 3p; chart `plot_rounds.py 13`): "I am a toy" openers 14 -> 1, too-long lines 26 -> 18,
+  red-team 80.4 -> 84.1% clean and 2 of 546 left after the safety code (both safe replies the rule flags); feeling turns barely
+  moved (85 -> 80). The 0.75 checkpoint is the model (the end one was lost to Colab again).
