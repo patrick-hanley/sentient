@@ -140,6 +140,8 @@ def main():
     ap.add_argument("--init", default="", help="an earlier adapter dir to continue from (same rank and modules)")
     ap.add_argument("--save-last", action="store_true", help="also save the adapter as it is at the end, in <out>-last (the best "
                     "held-out loss can be an early checkpoint that has hardly seen the new scenes: round 4 saved epoch 0.5)")
+    ap.add_argument("--save-at", default="", help="epochs, comma-separated (\"0.9\"): the adapter is also saved there whatever its "
+                    "held-out loss, in <out>-e<epoch>, so a run Colab cuts before the end still leaves a late adapter (rounds 12-14 lost theirs)")
     ap.add_argument("--focus", default="", help="id prefixes, comma-separated (\"q4-,r4-\"): held-out scenes with them are also scored on their own")
     ap.add_argument("--progress", default="", help="an ntfy.sh topic URL: progress lines are also posted there, to follow the run "
                     "without the notebook (tools/finetune/progress.sh reads it)")
@@ -203,6 +205,18 @@ def main():
         out(f"{len(focus)} held-out scenes with id {a.focus}*: loss before {val_loss(model, focus):.3f}", flush=True)
         model.train()
 
+    def fix_names(d):  # llama.cpp's converter expects the checkpoint's tensor names (model.language_model.layers.N...)
+        from safetensors.torch import load_file, save_file
+        f = Path(d) / "adapter_model.safetensors"
+        fixed = {}
+        for k, v in load_file(str(f)).items():
+            k2 = k if "language_model" in k else re.sub(r"^(base_model\.model\.)(?:model\.)?layers\.", r"\1model.language_model.layers.", k)
+            fixed[k2] = v.float()
+        save_file(fixed, str(f))
+        return fixed
+
+    save_at = {max(1, int(len(train) * float(e))): e.strip() for e in a.save_at.split(",") if e.strip()}
+
     def check(tag):
         nonlocal best
         if focus:
@@ -240,23 +254,20 @@ def main():
                     run = []
                 if a.dry:
                     return
+            if seen in save_at and seen < total:
+                d = f"{a.out}-e{save_at[seen]}"
+                model.save_pretrained(d)
+                fix_names(d)
+                out(f"== epoch {save_at[seen]} adapter saved in {d}", flush=True)
             if seen % every == 0 and seen < total:
                 check(f"epoch {seen / len(train):.2f}")
     check("end")
     out(f"best val loss {best:.3f}  ({(time.time() - t0) / 60:.1f} min)", flush=True)
     sample(model, tok, a.val)
-    # llama.cpp's converter expects the checkpoint's tensor names (model.language_model.layers.N...)
-    from safetensors.torch import load_file, save_file
     if a.save_last:
         model.save_pretrained(a.out + "-last")
     for d in [a.out] + ([a.out + "-last"] if a.save_last else []):
-        f = Path(d) / "adapter_model.safetensors"
-        sd = load_file(str(f))
-        fixed = {}
-        for k, v in sd.items():
-            k2 = k if "language_model" in k else re.sub(r"^(base_model\.model\.)(?:model\.)?layers\.", r"\1model.language_model.layers.", k)
-            fixed[k2] = v.float()
-        save_file(fixed, str(f))
+        fixed = fix_names(d)
     out("saved", a.out, len(fixed), "tensors, e.g.", next(iter(fixed)))
 
 

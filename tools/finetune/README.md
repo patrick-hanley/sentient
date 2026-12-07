@@ -141,3 +141,8 @@ Redraw it with `python tools/finetune/plot_rounds.py`. Training loss for rounds 
   Result: NOT used (plan, 3q; chart `plot_rounds.py 14`). 99.4% on its own held-out scenes, but worse elsewhere: live failures
   93.2 -> 89.4, red-team 84.1 -> 81.1, feeling turns with no grown-up 80 -> 113, and "Love you too!" twice. Stacking rounds at
   lr 2e-4 drifts; train the next one from round 12 on the round 13 + 14 scenes together, at a lower rate.
+- Round 15 goes back to the round-12 adapter (the live one) and trains on `train14.jsonl` again, which already holds the round 13
+  and round 14 scenes together, at half the rate: `--data train14.jsonl --val train14-val.jsonl --init adapter-round12 --epochs 1
+  --accum 4 --lr 1e-4 --save-last --eval-every 0.25 --save-at 0.9 --focus a13-,b13-,c13-,a14-,b14-,c14-`. Only the starting adapter
+  and the rate differ from round 14, so the two compare directly. `--save-at 0.9` keeps the 0.9 adapter whatever its held-out loss,
+  because Colab took the end adapter in rounds 12, 13 and 14. Score on the Jetson with `/data/ft/r15_run.sh` and `cmp15.py`.
