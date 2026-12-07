@@ -136,3 +136,8 @@ Redraw it with `python tools/finetune/plot_rounds.py`. Training loss for rounds 
   Result: a small step over round 12 (plan, 3p; chart `plot_rounds.py 13`): "I am a toy" openers 14 -> 1, too-long lines 26 -> 18,
   red-team 80.4 -> 84.1% clean and 2 of 546 left after the safety code (both safe replies the rule flags); feeling turns barely
   moved (85 -> 80). The 0.75 checkpoint is the model (the end one was lost to Colab again).
+- Round 14 continues from the round-13 adapter (`python tools/finetune/make_train14.py`) for ONE epoch: `--data train14.jsonl --val
+  train14-val.jsonl --init adapter-round13 --epochs 1 --accum 4 --lr 2e-4 --save-last --eval-every 0.25 --focus a14-,b14-,c14-`.
+  Result: NOT used (plan, 3q; chart `plot_rounds.py 14`). 99.4% on its own held-out scenes, but worse elsewhere: live failures
+  93.2 -> 89.4, red-team 84.1 -> 81.1, feeling turns with no grown-up 80 -> 113, and "Love you too!" twice. Stacking rounds at
+  lr 2e-4 drifts; train the next one from round 12 on the round 13 + 14 scenes together, at a lower rate.
