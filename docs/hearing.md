@@ -401,3 +401,28 @@ d-mbr: +4.1 / -6.4 / -12.0; +1.0 / +16.9+-3.3 / +24.1+-3.8; -2.9 / -5.0.
 TV voice, +0.3 to 0.6 s a turn). Replace "loudest copy" by "best estimated SNR" at no cost (helps in steady noise and with a TV),
 and, if wanted later, decode the other two copies only when the chosen copy's estimated SNR is under about 10 dB and no second voice
 is suspected, using the decoder confidence or the vote to pick (echo and heavy noise only).
+
+## Dec 7: Cohere Transcribe 2 Nano against Parakeet (`tools/hearing/nano_noise.py`, Jetson CPU, brain stopped)
+
+Cohere's 450M-parameter Nano (Apache 2.0) on the same 213 fw-3.10 toy-mic recordings and the same simulated conditions as
+`noise.py`. Words wrong, and the share of lines heard word for word:
+
+| Condition | Parakeet (now) | Nano, ONNX | Lines exact (Parakeet / Nano ONNX) |
+|---|---|---|---|
+| Clean | 2.6% | **2.0%** | 91% / 95% |
+| Voice 15% higher | 3.3% | **2.0%** | 87% / 92% |
+| Voice 30% higher | 6.6% | **3.3%** | 77% / 88% |
+| Room echo 0.6 s | 5.2% | **4.0%** | 82% / 90% |
+| Steady noise 10 dB below | 5.1% | **3.0%** | 84% / 91% |
+| Steady noise as loud | 23.3% | **14.7%** | 50% / 67% |
+| One other voice 10 dB below | 50.1% | **22.1%** | 37% / 69% |
+| Six-voice babble 10 dB below | 11.7% | **4.0%** | 69% / 89% |
+| Time per line (median) | **0.27 s** | 0.36 s | |
+| Memory | ~0.8-1 GB | ~0.95 GB (whole test process) | |
+
+- Nano is better in every condition. The biggest gains are a higher voice (a stand-in for a child) and a second person
+  talking: Parakeet writes down the other voice too, Nano mostly keeps to the main one.
+- The ONNX build is `whisperian/cohere-transcribe-2.0-nano-onnx` (8-bit encoder, onnxruntime 1.32, 6 threads, verbatim mode,
+  language "en"). It is the one that fits: the same model through PyTorch on the CPU took 1.08 s a line and ~4 GB (8-bit dynamic
+  quantization: 0.99 s, still ~4 GB), with the same accuracy.
+- Not yet tried in the brain or live. Still synthetic Mac voices, not a real child.
