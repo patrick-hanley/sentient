@@ -824,6 +824,10 @@ class Director:
             return False
         self._cont = (utt, time.time())
         self._barge_t = time.time()      # the words now being said must outlive this turn's _flush()
+        # the rest is often one short word ("... now. Bye!", "... best friend, Penny."), under MIN_SPEECH_MS: it was thrown away
+        # and the first part answered alone (live Dec 8, every run). It counts now, as after a cut-in.
+        for s in self.segs.values():
+            s.short_until = max(getattr(s, "short_until", 0.0), time.monotonic() + config.CONTINUE_ALONE_S)
         self._gen += 1
         log.info("the child is going on: this turn waits for the rest")
         return True

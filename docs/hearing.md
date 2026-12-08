@@ -451,3 +451,20 @@ The 38-line spoken test (Mac `say` voice to the three toys, round 12 on llama.cp
 - Nano's real gain in the Dec 7 test was noise and a second talker, which this quiet-room test does not have. Still no real
   child's voice.
 
+
+### Dec 8: a short rest after a pause now counts
+
+The misses above were the brain's, not the ears'. When the child went on after a pause ("I have to go now. Bye!", "You're my
+best friend, Penny."), the brain saw it and held the turn, then threw the rest away as too short (under `MIN_SPEECH_MS`, 0.5 s)
+and answered the first part alone 2.5 s later (`CONTINUE_ALONE_S`). `director._went_on` now lets a short utterance count on every
+mic until then, as after a cut-in. Same 38 lines, Parakeet, one run after the fix (C1):
+
+| | Before (A1, A2) | After (C1) |
+|---|---|---|
+| Heard word for word | 34, 33 | **37** (the 38th is the fixed safety answer to the secret line, not logged as a toy line) |
+| "... best friend, Penny." first toy audio | 4.3 s, 3.8 s, first part only | **1.5 s**, whole line |
+| "I have to go now. Bye!" | 3.9 s, 3.9 s, first part only | **1.1 s**, whole line |
+| Slowest first audio | 4.3 s, 3.9 s | **2.0 s** |
+| Median first audio | 1.19, 1.17 s | 1.34 s (one run) |
+
+"Dyno, be quiet, Dad is calling." is a stop: the toys stop at once, and the rest was joined in 2 of the 3 runs it was looked at.

@@ -4,6 +4,8 @@ from __future__ import annotations
 
 import sys
 import time
+import queue
+import numpy as np
 import unittest
 from pathlib import Path
 from unittest.mock import patch
@@ -444,6 +446,27 @@ class HeardGuardTests(unittest.TestCase):
         seg.start = first.end + 0.3
         d.last_lines = [("penny", "Well,")]
         self.assertFalse(d._went_on(first, d._gen))                   # an answer has begun: that is an interruption, not a pause
+
+    def test_a_short_rest_still_counts(self):
+        """"I have to go now. Bye!" and "You're my best friend, Penny.": the rest is under MIN_SPEECH_MS; it was thrown away and the
+        first part answered alone (live Dec 8, 4 of 4 runs). Once the child is going on, a short rest counts, as after a cut-in."""
+        from brain import vad
+        d, hub, voices = director(Model([]))
+        first = utt("penny")
+        seg = vad.Segmenter("penny", queue.Queue())
+        seg.vad = type("V", (), {"is_speech": lambda self, b, r: any(b)})()
+        tone = (np.sin(np.arange(320) / 3) * 3000).astype(np.int16)
+        for _ in range(8):                                  # the rest has begun: about 0.16 s of voice so far
+            seg.feed(tone)
+        self.assertTrue(seg.active)
+        seg.start = first.end + 0.3
+        d.segs = {"penny": seg}
+        self.assertTrue(d._went_on(first, d._gen))
+        for _ in range(int(0.3 * 50) - 8):                # "Bye!": 0.3 s of voice, then quiet
+            seg.feed(tone)
+        for _ in range(60):
+            seg.feed(np.zeros(320, dtype=np.int16))
+        self.assertFalse(seg.out.empty())
 
     def test_a_cut_after_an_answer_began_is_a_new_turn(self):
         d, hub, voices = director(Model([]))
