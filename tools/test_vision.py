@@ -537,6 +537,39 @@ class CameraModeTests(unittest.TestCase):
             if th.name.startswith("eyes-"):
                 th.join(2)                                           # the pollers have ended
 
+    def test_a_frame_being_analysed_when_the_cameras_go_off_is_not_kept(self):
+        inside, release = threading.Event(), threading.Event()
+
+        class SlowRec(FakeRec):
+            def analyze(self, img, own_toy=None):
+                inside.set()
+                release.wait(5)                                      # the mode changes while this frame is analysed
+                return super().analyze(img, own_toy)
+
+        d, hub, eyes = make_director(Model([]), rec=SlowRec())
+        with patch.object(config, "CAPTURE_FPS", 50):
+            d.set_camera_mode("always")
+            self.assertTrue(inside.wait(5))
+            d.set_camera_mode("request")
+            release.set()
+            for th in threading.enumerate():
+                if th.name.startswith("eyes-"):
+                    th.join(2)
+        self.assertFalse(any(v.eyes for v in eyes.views.values()))
+
+    def test_off_then_on_again_runs_one_poller_per_toy(self):
+        d, hub, eyes = make_director(Model([]))
+        with patch.object(config, "CAPTURE_FPS", 50):
+            d.set_camera_mode("always")
+            d.set_camera_mode("request")
+            d.set_camera_mode("always")
+            time.sleep(.3)
+            live = [th for th in threading.enumerate() if th.name.startswith("eyes-") and th.is_alive()]
+            d.set_camera_mode("request")
+        for th in live:
+            th.join(2)
+        self.assertLessEqual(len(live), len(config.TOY_ORDER))
+
 
 class LookNowTests(unittest.TestCase):
     def test_the_dashboard_look_takes_one_picture_and_returns_what_was_said_and_seen(self):

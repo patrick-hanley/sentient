@@ -253,23 +253,30 @@ class Perceiver:
         self.views = {t: View(t) for t in config.TOY_ORDER}
         self.hold = lambda: False   # main wires this to 'the director is mid-turn'
         self._last_greet: dict[str, float] = {}
+        self._gen = 0                       # bumped on every stop/start: a poller from an older run stores nothing
+        self._lock = threading.Lock()       # a frame is stored, or the views forgotten, never both at once
 
     def start(self):
         if not config.CAPTURE_CONTINUOUS:
             log.info("cameras: %s (a toy looks only when the child asks, or never when off)", config.CAMERA_MODE)
             return
-        self._polling = True
+        with self._lock:
+            self._polling = True
+            self._gen += 1
+            gen = self._gen
         for toy in config.TOY_ORDER:
-            threading.Thread(target=self._loop, args=(toy,), daemon=True, name=f"eyes-{toy}").start()
+            threading.Thread(target=self._loop, args=(toy, gen), daemon=True, name=f"eyes-{toy}").start()
 
     def apply_mode(self):
         """The camera mode changed (dashboard): start or stop continuous capture; anything but 'always' forgets every frame."""
         if config.CAPTURE_CONTINUOUS and not getattr(self, "_polling", False):
             self.start()
         elif not config.CAPTURE_CONTINUOUS:
-            self._polling = False
-            for t in list(self.views):
-                self.views[t] = View(t)
+            with self._lock:
+                self._polling = False
+                self._gen += 1
+                for t in list(self.views):
+                    self.views[t] = View(t)
 
     def snap(self, toy) -> View | None:
         """On demand: one frame from `toy`'s camera (allowed mid-turn), analysed and kept in RAM as that toy's View. No greeting
@@ -295,9 +302,13 @@ class Perceiver:
             return "All cameras are off; a toy looks only when the child asks."
         return " ".join(self.views[t].describe() for t in self.hub.online()) or "No toys can see right now."
 
-    def _loop(self, toy):
+    def _live(self, gen) -> bool:
+        """A poller of run `gen` may still capture and store (None: a poller not started by start())."""
+        return (gen is None or gen == self._gen) and getattr(self, "_polling", True) and config.CAPTURE_CONTINUOUS
+
+    def _loop(self, toy, gen=None):
         period = 1.0 / config.CAPTURE_FPS
-        while getattr(self, "_polling", True) and config.CAPTURE_CONTINUOUS:
+        while self._live(gen):
             t0 = time.time()
             # All cameras pause for the whole turn (Gemma thinking + toys talking): on a Pi the
             # face/pet models would otherwise compete with LiteRT for the CPU. The turn uses the
@@ -308,12 +319,12 @@ class Perceiver:
                 img = cv2.imdecode(np.frombuffer(jpg, np.uint8), cv2.IMREAD_COLOR)
                 if img is not None:
                     try:
-                        self._update(toy, img, jpg)
+                        self._update(toy, img, jpg, polled=True, gen=gen)
                     except Exception:  # noqa: BLE001
                         log.exception("perception failed for %s", toy)
             time.sleep(max(0.05, period - (time.time() - t0)))
 
-    def _update(self, toy, img, jpg, greet=True):
+    def _update(self, toy, img, jpg, greet=True, polled=False, gen=None):
         h, w = img.shape[:2]
         things = self.rec.analyze(img, own_toy=toy)
         things.sort(key=lambda t: _salience(t, w, h), reverse=True)
@@ -326,7 +337,10 @@ class Perceiver:
             cv2.rectangle(ann, (x, y), (x + bw, y + bh), colors[t.kind], 3 if t is v.looking_at else 1)
             cv2.putText(ann, t.label, (x, max(12, y - 4)), cv2.FONT_HERSHEY_SIMPLEX, 0.45, colors[t.kind], 1)
         v.annotated = cv2.imencode(".jpg", ann)[1].tobytes()
-        self.views[toy] = v
+        with self._lock:
+            if polled and not self._live(gen):   # the cameras went off while this frame was analysed: drop it
+                return
+            self.views[toy] = v
         now = time.time()
         for t in things if greet else ():
             key = f"{toy}:self" if t.label == SELF_LABEL else t.label
