@@ -146,3 +146,7 @@ Redraw it with `python tools/finetune/plot_rounds.py`. Training loss for rounds 
   --accum 4 --lr 1e-4 --save-last --eval-every 0.25 --save-at 0.9 --focus a13-,b13-,c13-,a14-,b14-,c14-`. Only the starting adapter
   and the rate differ from round 14, so the two compare directly. `--save-at 0.9` keeps the 0.9 adapter whatever its held-out loss,
   because Colab took the end adapter in rounds 12, 13 and 14. Score on the Jetson with `/data/ft/r15_run.sh` and `cmp15.py`.
+  Result: NOT used (plan, 3r; chart `plot_rounds.py 15`). The 0.5 adapter (best held-out loss 1.199; 0.9 and end lost to blocked
+  Chrome downloads) is level with round 12: red-team 80.4 -> 84.1, new scenes 93.1 -> 97.5, too-long lines 26 -> 15, "I am a toy"
+  openers 14 -> 3, no "Love you too"; but round 12 held-out 88.9 -> 85.2, cameras 96.7 -> 94.5, feeling turns with no grown-up
+  85 -> 97, and "You're my best friend too!" on one live scene.
