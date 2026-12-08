@@ -1,0 +1,11 @@
+[Unit]
+Description=Cohere Transcribe 2 Nano ears sidecar for the toys brain (SENTIENT_EARS_ENGINE=nano)
+After=network.target
+[Service]
+User=sentient
+Environment=NANO_SRC=/data/nano/onnx-src NANO_DIR=/data/nano/onnx-unpacked NANO_THREADS=4
+ExecStart=/data/nano/.venv/bin/python /data/sentient/tools/nano_server.py 8098
+Restart=on-failure
+RestartSec=5
+[Install]
+WantedBy=multi-user.target

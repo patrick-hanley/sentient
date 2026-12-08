@@ -338,6 +338,8 @@ STORY_EARS_MODEL = OFFLINE / "asr/sherpa-onnx-streaming-zipformer-en-20M-2023-02
 EARS = os.environ.get("SENTIENT_EARS", "1") == "1"     # 0 = the language model hears the audio itself, as before Nov 28
 EARS_MODEL = OFFLINE / "asr/sherpa-onnx-nemo-parakeet-tdt-0.6b-v2-int8"
 EARS_THREADS = int(os.environ.get("SENTIENT_EARS_THREADS", "4"))
+EARS_ENGINE = os.environ.get("SENTIENT_EARS_ENGINE", "parakeet")   # "nano" = Cohere Transcribe 2 Nano through tools/nano_server.py (Dec 8: 2.0 vs 2.6% words wrong clean, 22 vs 50% with another talker, docs/hearing.md); Parakeet takes over if the sidecar is not there
+NANO_URL = os.environ.get("SENTIENT_NANO_URL", "http://127.0.0.1:8098")
 EARS_EARLY_MS = int(os.environ.get("SENTIENT_EARS_EARLY_MS", "80"))   # the ears start this long into a pause, on the loudest mic: when the
                              # pause turns out to be the end (END_SILENCE_MS) the words are already written down (0.3 s saved). 0 = off
 STORY_EARS_PAUSE_S = 2.0     # this much silence starts the fast recogniser afresh (a shorter pause only hands its words over: STORY_EARS_QUIET_S)

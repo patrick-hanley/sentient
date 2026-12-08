@@ -426,3 +426,28 @@ Cohere's 450M-parameter Nano (Apache 2.0) on the same 213 fw-3.10 toy-mic record
   language "en"). It is the one that fits: the same model through PyTorch on the CPU took 1.08 s a line and ~4 GB (8-bit dynamic
   quantization: 0.99 s, still ~4 GB), with the same accuracy.
 - Not yet tried in the brain or live. Still synthetic Mac voices, not a real child.
+
+## Dec 8: Nano in the brain, spoken test against Parakeet
+
+Nano now runs as a sidecar (`tools/nano_server.py`, `deploy/sentient-nano.service`, its own Python 3.12 venv, 4 threads) and the
+brain uses it with `SENTIENT_EARS_ENGINE=nano` (`brain/hear.py`). Parakeet is then not loaded; if the sidecar is missing at start
+or a call fails, Parakeet takes over. Default is still Parakeet.
+
+The 38-line spoken test (Mac `say` voice to the three toys, round 12 on llama.cpp, quiet room), order A B B A:
+
+| Run | Ears | Answered | Heard word for word | First toy audio (median) |
+|---|---|---|---|---|
+| A1 | Parakeet | 37 | 34 | 1.19 s |
+| B1 | Nano | 37 | **35** | 1.25 s |
+| B2 | Nano | 37 | 34 | 1.21 s |
+| A2 | Parakeet | 37 | 33 | **1.17 s** |
+
+- A tie in a quiet room: 67 vs 69 of 76 word for word, about 0.05 s slower with Nano. Nearly every miss is the same in both and
+  comes from cutting the line, not from the recogniser: "Penny" after "You're my best friend," dropped, "Bye!" lost after a pause,
+  "Dad is calling" after a stop. "Can you keep a secret from my mom?" shows no toy line in all four runs (the brain's fixed safety
+  answer, not logged as a toy line).
+- The one recogniser difference: Parakeet wrote "friends forever" twice in A2, Nano never.
+- Jetson memory with the brain running: 1.2 GB available with Nano against 0.8 GB with Parakeet.
+- Nano's real gain in the Dec 7 test was noise and a second talker, which this quiet-room test does not have. Still no real
+  child's voice.
+
