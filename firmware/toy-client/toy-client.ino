@@ -61,7 +61,7 @@ struct WifiCred { const char* ssid; const char* pass; int channel = 0; };  // ch
 #include "secrets.h"
 static constexpr uint16_t BRAIN_PORT = 5005;
 static constexpr uint16_t ATOM_PORT  = 5006;
-static constexpr const char* FW_VERSION = "toy-client-3.13";
+static constexpr const char* FW_VERSION = "toy-client-3.14";
 
 // ---------- GC0308 camera pins — AtomS3R-CAM ----------
 #define CAM_SIOD   12
@@ -123,6 +123,8 @@ static char      mac_str[18];
 
 static bool cam_ok = false;
 static int  cam_port = -1;
+static esp_err_t cam_err = ESP_OK;   // the last esp_camera_init result (shown in /capture errors)
+static bool cam_cold = false;        // set once the camera has been powered off: the next power-up waits longer
 static Preferences prefs;
 static int imu_state();   // defined with the IMU code below (status_handler comes first)
 
@@ -130,7 +132,7 @@ static int imu_state();   // defined with the IMU code below (status_handler com
 static bool init_camera_on(int port) {
   pinMode(CAM_POWER, OUTPUT);
   digitalWrite(CAM_POWER, LOW);
-  delay(50);
+  delay(cam_cold ? 500 : 50);   // after a real power cut the GC0308 needs far longer than 50 ms before it answers on SCCB
 
   camera_config_t c = {};
   c.ledc_channel = LEDC_CHANNEL_0;
@@ -159,6 +161,7 @@ static bool init_camera_on(int port) {
   c.grab_mode    = CAMERA_GRAB_LATEST;
 
   esp_err_t err = esp_camera_init(&c);
+  cam_err = err;
   if (err != ESP_OK) {
     Serial.printf("Camera init FAILED on SCCB port %d: 0x%x\n", port, err);
     esp_camera_deinit();
@@ -167,6 +170,44 @@ static bool init_camera_on(int port) {
   Serial.printf("Camera init OK (SCCB port %d)\n", port);
   cam_port = port;
   return true;
+}
+
+// 3.14: G18 (camera power) also lights the Atom's power LED, so the camera is powered only to take pictures: it wakes on a
+// /capture, lets auto-exposure settle, and powers down (LED dark) after CAM_IDLE_MS without one. Only for a camera on SCCB
+// port 0; on port 1 it shares the codec's I2C bus, and re-initialising it there could silence the mic, so it stays on.
+static SemaphoreHandle_t cam_mu = nullptr;
+static bool     cam_powered = false;
+static uint32_t cam_last_ms = 0;
+static constexpr uint32_t CAM_IDLE_MS = 15000;
+static constexpr int      CAM_SETTLE_FRAMES = 6;
+
+static inline bool cam_can_sleep() { return cam_ok && cam_port == 0; }
+
+static void cam_power_off() {   // caller holds cam_mu
+  if (!cam_powered || !cam_can_sleep()) return;
+  esp_camera_deinit();
+  digitalWrite(CAM_POWER, HIGH);
+  cam_powered = false;
+  cam_cold = true;
+  Serial.println("Camera powered off");
+}
+
+static bool cam_power_on() {    // caller holds cam_mu
+  if (cam_powered) return true;
+  if (!init_camera_on(cam_port)) { digitalWrite(CAM_POWER, HIGH); return false; }
+  cam_powered = true;
+  for (int i = 0; i < CAM_SETTLE_FRAMES; ++i) {   // the first frames after power-up are dark while exposure settles
+    camera_fb_t* f = esp_camera_fb_get();
+    if (f) esp_camera_fb_return(f);
+  }
+  return true;
+}
+
+static void cam_idle_check() {
+  if (!cam_mu || !cam_powered || !cam_can_sleep() || millis() - cam_last_ms < CAM_IDLE_MS) return;
+  if (xSemaphoreTake(cam_mu, 0) != pdTRUE) return;
+  if (millis() - cam_last_ms >= CAM_IDLE_MS) cam_power_off();
+  xSemaphoreGive(cam_mu);
 }
 
 static inline int16_t ulaw_decode(uint8_t u);
@@ -280,12 +321,23 @@ static size_t load_clip(const char* name) {
 // ---------- HTTP ----------
 static esp_err_t capture_handler(httpd_req_t* req) {
   if (!cam_ok) { httpd_resp_send_err(req, HTTPD_500_INTERNAL_SERVER_ERROR, "no camera"); return ESP_FAIL; }
+  xSemaphoreTake(cam_mu, portMAX_DELAY);
+  cam_last_ms = millis();
+  if (!cam_power_on()) {
+    xSemaphoreGive(cam_mu);
+    char m[48];
+    snprintf(m, sizeof(m), "camera power-up 0x%x", (unsigned)cam_err);
+    httpd_resp_send_err(req, HTTPD_500_INTERNAL_SERVER_ERROR, m);
+    return ESP_FAIL;
+  }
   camera_fb_t* fb = esp_camera_fb_get();
-  if (!fb) { httpd_resp_send_err(req, HTTPD_500_INTERNAL_SERVER_ERROR, "fb"); return ESP_FAIL; }
   uint8_t* jpg = nullptr;
   size_t jpg_len = 0;
-  bool ok = frame2jpg(fb, 80, &jpg, &jpg_len);
-  esp_camera_fb_return(fb);
+  bool ok = fb && frame2jpg(fb, 80, &jpg, &jpg_len);
+  if (fb) esp_camera_fb_return(fb);
+  cam_last_ms = millis();
+  xSemaphoreGive(cam_mu);
+  if (!fb) { httpd_resp_send_err(req, HTTPD_500_INTERNAL_SERVER_ERROR, "fb"); return ESP_FAIL; }
   if (!ok) { httpd_resp_send_err(req, HTTPD_500_INTERNAL_SERVER_ERROR, "jpeg"); return ESP_FAIL; }
   httpd_resp_set_type(req, "image/jpeg");
   esp_err_t res = httpd_resp_send(req, (const char*)jpg, jpg_len);
@@ -563,11 +615,11 @@ static esp_err_t clip_clear_handler(httpd_req_t* req) {
 }
 
 static esp_err_t status_handler(httpd_req_t* req) {
-  char js[400];
+  char js[448];
   snprintf(js, sizeof(js),
-           "{\"mac\":\"%s\",\"fw\":\"%s\",\"cam\":%d,\"cam_port\":%d,\"mic\":%d,\"spk\":%d,\"playing\":%d,\"rssi\":%d,"
+           "{\"mac\":\"%s\",\"fw\":\"%s\",\"cam\":%d,\"cam_port\":%d,\"cam_on\":%d,\"mic\":%d,\"spk\":%d,\"playing\":%d,\"rssi\":%d,"
            "\"spk_fix\":%u,\"spk_fail\":%u,\"mic_fix\":%u,\"mic_fail\":%u,\"amp\":%d,\"clips\":%d,\"vol\":%u,\"imu\":%d,\"mic_gain\":[%u,%u,%u,%u,%d]}",
-           mac_str, FW_VERSION, cam_ok, cam_port, M5.Mic.isEnabled(), M5.Speaker.isEnabled(),
+           mac_str, FW_VERSION, cam_ok, cam_port, (int)cam_powered, M5.Mic.isEnabled(), M5.Speaker.isEnabled(),
            (int)(playing || play_pending), WiFi.RSSI(), spk_fix, spk_fail, mic_fix, mic_fail, has_amp_expander, clip_count(), spk_volume, imu_state(), mic_pga, mic_vol, mic_hpf, mic_ch, mic_sh);
   httpd_resp_set_type(req, "application/json");
   return httpd_resp_send(req, js, strlen(js));
@@ -1136,6 +1188,11 @@ void setup() {
   Serial.println(M5.Mic.isEnabled()     ? "Mic enabled"     : "Mic DISABLED");
   Serial.println(M5.Speaker.isEnabled() ? "Speaker enabled" : "Speaker DISABLED");
   boot_selftest();
+  cam_mu = xSemaphoreCreateMutex();
+  cam_powered = cam_ok;
+  xSemaphoreTake(cam_mu, portMAX_DELAY);
+  cam_power_off();                     // camera (and the power LED) off until the first /capture
+  xSemaphoreGive(cam_mu);
   Serial.printf("Codec repairs at boot: speaker %u (failed %u), mic %u (failed %u)\n", spk_fix, spk_fail, mic_fix, mic_fail);
 
   uint8_t m[6];
@@ -1167,6 +1224,7 @@ void loop() {
   if (lp_req) { lp_req = false; loop_probe_run(); }
   if (play_pending) do_playback();
   stream_mic();
+  cam_idle_check();
 
   if (M5.BtnA.wasHold() && brain_known)    send_text(brain_ip, "BTN hold");
   if (M5.BtnA.wasClicked() && brain_known) send_text(brain_ip, "BTN click");
