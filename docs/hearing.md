@@ -478,7 +478,7 @@ comma or full stop, then rendered the whole piece. Now the reply's first piece g
 number the fact guard must see whole. Safety now checks the line so far as well as each piece, so a blocked phrase cut in two
 is still caught. Only the first piece is cut early: later pieces render while the first one plays (gap 1.6 ms).
 
-Measured on the Jetson without sound (`firstpiece_bench.py`: 14 text turns against the live model and voice, 2 rounds,
+Measured on the Jetson without sound (`tools/firstpiece_bench.py`: 14 text turns against the live model and voice, 2 rounds,
 alternating): model's first word to the first audio rendered, median 1.03 s -> 0.82 s, 9 in 10 under 1.27 -> 1.07 s.
 
 | | Waiting for the piece | Rendering it | Total |
