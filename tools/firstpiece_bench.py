@@ -1,4 +1,4 @@
-"""First piece of a reply: model's first text -> first audio rendered, FIRST_PIECE_WORDS 0 (old) vs 4. Text turns against the
+"""Same prompt as the live brain with the ears on (the brain writes HEARD; the model is told not to). First piece of a reply: model's first text -> first audio rendered, FIRST_PIECE_WORDS 0 (old) vs 4. Text turns against the
 live llama-server and the Kitten sidecar; nothing is played."""
 import logging, statistics as st, sys, threading, time, urllib.request
 sys.path.insert(0, "/data/sentient")
@@ -23,12 +23,12 @@ b = LlamaCppBackend(system_prompt())
 b.set_notes("firstpiece bench %d" % time.time())
 b.warm()
 res = {0: [], 4: []}
-for rnd in range(2):
+for rnd in range(int(sys.argv[2]) if len(sys.argv) > 2 else 2):
     for i, s in enumerate(SAID):
         words = (0, 4)[(i + rnd) % 2]
         config.FIRST_PIECE_WORDS = words
         prompt = ("[TOYS HERE] Dyno, Sage, Penny (only these toys may speak)\n[SCENE] A child's bedroom, evening.\n"
-                  f"[HEARD BY] Dyno (closest to the child).\nThe child said: \"{s}\"\nReply.")
+                  f"[HEARD BY] Dyno (closest to the child).\nThe child said: \"{s}\"\nReply with the toy lines only: no HEARD line.")
         got = {}
 
         def on_line(toy, text):
@@ -43,6 +43,8 @@ for rnd in range(2):
             got["th"].start()
 
         p = ReplyLines({"dyno", "sage", "penny"}, on_line, lambda h: None)
+        p.feed(f"HEARD: {s}\n")      # the brain writes the HEARD line from the ears' words (director, ears first)
+        wrote = []
         b.prime()
         time.sleep(0.15)
         first = None
@@ -50,7 +52,10 @@ for rnd in range(2):
             if first is None and d.strip():
                 first = time.time()
             p.feed(d)
+            wrote.append(d)
         p.feed("\n")
+        if "HEARD" in "".join(wrote):
+            print("  (the model wrote a HEARD line too)")
         if "th" not in got:
             print("no toy line:", s)
             continue

@@ -478,14 +478,18 @@ comma or full stop, then rendered the whole piece. Now the reply's first piece g
 number the fact guard must see whole. Safety now checks the line so far as well as each piece, so a blocked phrase cut in two
 is still caught. Only the first piece is cut early: later pieces render while the first one plays (gap 1.6 ms).
 
-Measured on the Jetson without sound (`tools/firstpiece_bench.py`: 14 text turns against the live model and voice, 2 rounds,
-alternating): model's first word to the first audio rendered, median 1.03 s -> 0.82 s, 9 in 10 under 1.27 -> 1.07 s.
+Measured on the Jetson without sound (`tools/firstpiece_bench.py`: 14 text turns against the live model and voice with the
+live brain's prompt, 4 rounds alternating, 28 turns each): model's first word to the first audio rendered.
 
-| | Waiting for the piece | Rendering it | Total |
-|---|---|---|---|
-| Before (punctuation) | 631 ms | 399 ms | 1028 ms |
-| After (four words) | 499 ms | 307 ms | 815 ms |
+| | Waiting for the piece | Rendering it | Total, median | 9 in 10 under |
+|---|---|---|---|---|
+| Before (punctuation) | 270 ms | 332 ms | 626 ms | 906 ms |
+| After (four words) | 216 ms | 302 ms | 534 ms | 738 ms |
+
+About 0.1 s off the median and 0.17 s off the slow replies. (A first run with the older prompt, which made the model copy
+the child's words into a HEARD line first, showed 0.07-0.21 s: the same direction, inflated waits.)
 
 The voice itself (Kitten nano, Jetson CPU): int8 is faster than fp32 (2.3 s of speech: 309 vs 380 ms on 4 cores) and the
-service already uses all 6 cores; the GPU was tried Dec 5 and slows Gemma. Most of the remaining wait is the model's
-`HEARD:` line, which it writes before the toy's line (~0.3-0.4 s) and which repeats what the ears already wrote.
+service already uses all 6 cores; the GPU was tried Dec 5 and slows Gemma. The `HEARD:` line costs nothing live: with the ears on, the
+brain writes it from the ears' words before the model is asked (routing, stop, jokes, a toy's name all run on it) and the
+model is told to write toy lines only; it wrote none in the 56 bench turns.
