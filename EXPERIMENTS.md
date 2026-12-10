@@ -136,3 +136,24 @@ The Oct 28-29 EQ was fitted with the toys' own mics, which could not separate sp
   **EQ on by default** (`SENTIENT_DSP_EQ=0` turns it off). Changing it re-renders and re-uploads the clips on the Atoms at the next start.
 
 ![Speaker response and EQ, Dec 5](docs/img/speaker-eq-dec5.png)
+
+## Dec 10: Kitten TTS 2 and int4 voices, render speed on the Jetson CPU (no sound)
+
+Kitten TTS 2 (KittenML, Nov 13) comes in pico / nano / mini, each as int8 and int4 ONNX. Its int4 weights are turned back
+into 32-bit numbers before the maths (DequantizeLinear, float activations), so int4 makes the file smaller, not the work.
+`tools/kitten2_bench.py`, default threads (as live), median of 5, three lines (4 words, 6 words, 15 words):
+
+| Model | 4 words | 6 words | 15 words |
+|---|---|---|---|
+| nano 0.8 int8 (live) | 2.3 s of speech in 285 ms | 2.8 s in 360 ms | 4.9 s in 638 ms |
+| 2 pico int8 | 1.3 s in 168 ms | 1.9 s in 190 ms | 4.2 s in 334 ms |
+| 2 pico int4 | 1.3 s in 172 ms | 1.9 s in 200 ms | 4.1 s in 347 ms |
+| 2 nano int8 | 1.5 s in 381 ms | 2.0 s in 424 ms | 5.0 s in 749 ms |
+| 2 nano int4 | 1.6 s in 337 ms | 2.0 s in 391 ms | 5.1 s in 715 ms |
+| 2 mini int8 | 1.6 s in 1159 ms | 2.0 s in 1406 ms | 4.7 s in 2963 ms |
+| 2 mini int4 | 1.6 s in 1593 ms | 2.0 s in 1840 ms | 4.7 s in 3407 ms |
+
+int4 is no faster than int8 (pico, nano) or slower (mini). Pico is about twice as fast as the live voice, but its four
+English voices (Eleanor, Edith, Otis, Frank) are new and not heard yet; none of Jasper, Rosie or Bella exists in version 2.
+The GPU was not tried again: the Dec 5 test lost because the voice shares the GPU with Gemma, which int4 does not change.
+Install: `/data/kitten2` (Python 3.12, `pip install kittenml`; spaCy needs pip in the venv to fetch its English model).
