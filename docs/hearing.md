@@ -493,3 +493,47 @@ The voice itself (Kitten nano, Jetson CPU): int8 is faster than fp32 (2.3 s of s
 service already uses all 6 cores; the GPU was tried Dec 5 and slows Gemma. The `HEARD:` line costs nothing live: with the ears on, the
 brain writes it from the ears' words before the model is asked (routing, stop, jokes, a toy's name all run on it) and the
 model is told to write toy lines only; it wrote none in the 56 bench turns.
+
+## Dec 10: real children's voices, Parakeet against Nano (`tools/hearing/kids_asr.py`, Jetson CPU, brain stopped, nothing played)
+
+The first test on real children instead of Mac `say` voices. Two datasets with open licences (both CC BY 4.0), kept on the
+Jetson in `/data/kids`:
+
+- **English children speech recordings**, Plymouth University ([Zenodo 200495](https://zenodo.org/records/200495)): 11 children,
+  mean age 4.9, native and non-native English. Picture-book retelling cut into sentences (the file name is the transcript),
+  5 set sentences and the numbers 1-10, each on a studio mic, a portable mic and the NAO robot's own mic.
+- **speechocean762** ([OpenSLR 101](https://openslr.org/101/)): 5,000 read sentences by Mandarin-first speakers, half of
+  them children, with ages. Used: 1,100 lines aged 6-8, 980 aged 9-12, and 529 adult lines as the baseline.
+
+Words wrong (share of lines heard word for word), clean:
+
+| Speakers | Parakeet (live ears) | Nano (ONNX) |
+|---|---|---|
+| Age ~5, retelling the story | 27.6% (28%) | **23.2% (36%)** |
+| Age ~5, set sentences | 31.7% (33%) | **19.5% (47%)** |
+| Age ~5, one number word alone | 70.3% (36%) | **54.7% (53%)** |
+| Age 6-8, reading (Mandarin first) | 34.6% (33%) | **29.1% (41%)** |
+| Age 9-12, reading (Mandarin first) | 13.9% (58%) | 13.7% (61%) |
+| Adults (Mandarin first) | **19.1%** (48%) | 20.0% (50%) |
+| Time per line (median) | **0.32 s** | 0.39 s |
+
+The 4-8-year-olds (1,739 lines) with sound added:
+
+| Condition | Parakeet | Nano |
+|---|---|---|
+| Clean | 39.1%* | **31.6%*** |
+| Room echo 0.6 s | 48.3% | **37.8%** |
+| Steady noise 10 dB below | 47.7% | **37.9%** |
+| Steady noise as loud | 71.3% | **61.6%** |
+| Another child 10 dB below | 63.8% | **48.9%** |
+| Six children babbling 10 dB below | 50.6% | **39.7%** |
+
+\* clean figures for the same 1,739 lines, weighted from the table above.
+
+- Real children are far harder than the synthetic voices: 23-35% words wrong clean, against 2-3% for the Mac voices. The gap
+  between the models only shows on the youngest children; at 9-12 and in adults they are level.
+- Nano is better for every young-child set and every condition, by 5-15 points, at 0.07 s more per line.
+- Single number words are the worst case for both ("four" -> "true", "nine" -> "night"): with no sentence around them the
+  model guesses. Above 100% words wrong means extra words were written (the other child's speech).
+- The NAO robot mic, the nearest thing here to a toy's mic, is the worst of the three mics for both.
+- Not tested: these children through a toy's own mic and speaker chain, and children under 4.
