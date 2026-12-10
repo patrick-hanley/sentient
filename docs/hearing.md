@@ -468,3 +468,24 @@ mic until then, as after a cut-in. Same 38 lines, Parakeet, one run after the fi
 | Median first audio | 1.19, 1.17 s | 1.34 s (one run) |
 
 "Dyno, be quiet, Dad is calling." is a stop: the toys stop at once, and the rest was joined in 2 of the 3 runs it was looked at.
+
+### Dec 10: the first piece of a reply goes to the voice after four words
+
+Live Dec 8 (38 lines, median from the child's last sound): turn starts 0.21 s, ears 0.09 s, model's first word 0.22 s, model
+finishes the first line 0.30 s, voice renders it 0.43 s, Wi-Fi and the toy's buffer 0.11 s: 1.44 s. The voice waited for a
+comma or full stop, then rendered the whole piece. Now the reply's first piece goes once four whole words are in
+(`SENTIENT_FIRST_PIECE_WORDS`, 0 = off), never ending on a small word ("the", "to", "and"), never inside a sound tag or a
+number the fact guard must see whole. Safety now checks the line so far as well as each piece, so a blocked phrase cut in two
+is still caught. Only the first piece is cut early: later pieces render while the first one plays (gap 1.6 ms).
+
+Measured on the Jetson without sound (`firstpiece_bench.py`: 14 text turns against the live model and voice, 2 rounds,
+alternating): model's first word to the first audio rendered, median 1.03 s -> 0.82 s, 9 in 10 under 1.27 -> 1.07 s.
+
+| | Waiting for the piece | Rendering it | Total |
+|---|---|---|---|
+| Before (punctuation) | 631 ms | 399 ms | 1028 ms |
+| After (four words) | 499 ms | 307 ms | 815 ms |
+
+The voice itself (Kitten nano, Jetson CPU): int8 is faster than fp32 (2.3 s of speech: 309 vs 380 ms on 4 cores) and the
+service already uses all 6 cores; the GPU was tried Dec 5 and slows Gemma. Most of the remaining wait is the model's
+`HEARD:` line, which it writes before the toy's line (~0.3-0.4 s) and which repeats what the ears already wrote.

@@ -127,7 +127,7 @@ class ReplyLinesTests(unittest.TestCase):
         self.assertEqual([t for _w, t in said if "ninety" in t or "zero" in t], ["If we have 100 and take away 10, we have ninety!"])
 
     def test_the_guard_can_be_switched_off(self):
-        with patch.object(config, "FACT_GUARD", False):
+        with patch.object(config, "FACT_GUARD", False), patch.object(config, "FIRST_PIECE_WORDS", 0):
             said = self.run_reply("SAGE: A spider has six legs.\nHEARD: -\n")
         self.assertEqual(said, [("sage", "A spider has six legs.")])
 

@@ -179,6 +179,11 @@ class ReplyLines:
     CLAUSE_END = re.compile(r"[,;:\u2014](?=\s)")
     CLAUSE_MIN_WORDS = 5   # each TTS call has ~0.4 s fixed cost on the Pi; don't split tiny clauses
     FIRST_CLAUSE_MIN_WORDS = 3   # ...but the first piece of a reply sets time-to-first-audio (Kokoro renders ~1x real time)
+    # a first piece cut before any punctuation (config.FIRST_PIECE_WORDS) does not end on one of these: "I want to go to the"
+    SOFT_END = frozenset("a an the and or but so to of in on at for with from by as if than then that this these those my your "
+                         "his her its our their is are was were be been am i we they he she very really just not no about into "
+                         "over under like up down out off around through after before all some any every can will would could "
+                         "should do does did have has had i'm we're you're they're it's that's let's".split())
 
     def __init__(self, online, on_line, on_heard, guard: "factcheck.FactGuard | None" = None, ispy: "camera.ISpyReferee | None" = None,
                  max_lines: int | None = None):
@@ -228,9 +233,24 @@ class ReplyLines:
             need = self.CLAUSE_MIN_WORDS if self.pieces else self.FIRST_CLAUSE_MIN_WORDS
             cut = next((m.end() for m in self.CLAUSE_END.finditer(rest)
                         if len(rest[:m.end()].split()) >= need), 0)
+            if not cut and not self.pieces and not self.spoken:
+                cut = self._first_words(rest)
         if cut:
             self._speak(self.by_name[match.group(1).upper()], rest[:cut])
             self.spoken += cut
+
+    def _first_words(self, rest: str) -> int:
+        """Where the reply's first piece may end before any punctuation: after FIRST_PIECE_WORDS whole words (a word counts
+        once the next has begun), at a word that is not a small one; 0 = not yet."""
+        n = config.FIRST_PIECE_WORDS
+        if n <= 0 or rest.count("{") > rest.count("}"):
+            return 0                           # off, or a sound tag still being written
+        whole = [m for m in re.finditer(r"\S+", rest) if m.end() < len(rest)]
+        for m in whole[n - 1:config.FIRST_PIECE_MAX_WORDS]:
+            word = re.sub(r"[^\w']", "", m.group()).lower()
+            if word and word not in self.SOFT_END and "{" not in m.group() and "}" not in m.group():
+                return m.end()
+        return 0
 
     def _speak(self, toy, raw_text):
         if self.cur is None:   # first piece of a new toy line decides whether the line may play
@@ -238,12 +258,15 @@ class ReplyLines:
             self.count += allowed
             self.cur = (toy, allowed)
             self.line_so_far = ""
+            self._said = ""                # every piece of this line so far, for the safety check across piece cuts
             if self.warm:
                 self.warm.start()
         text = clean(raw_text)
         if getattr(self, "_unsafe", False):
             return                        # a line was stopped by the safety check: nothing more of this reply is spoken
-        why = safety.check(text)
+        so_far = (getattr(self, "_said", "") + " " + text).strip()
+        why = safety.check(text) or (safety.check(so_far) if so_far != text else None)   # a blocked phrase can straddle a cut
+        self._said = so_far
         if why:                           # a blocked subject in the model's words (brain/safety.py): never spoken, whatever was asked
             log.warning("safety: a toy line was not spoken (%s); the reply is stopped", why)
             self._unsafe = True

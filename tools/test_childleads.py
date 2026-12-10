@@ -117,7 +117,8 @@ class ChildLeadsTests(unittest.TestCase):
         ev = d.events.get_nowait()
         self.assertIn("ITSELF", ev["text"])
         d._turn(event=ev)
-        self.assertEqual(voices.said, [("dyno", "Hey, that's me! What a cute green dinosaur!")])
+        self.assertEqual({toy for toy, _t in voices.said}, {"dyno"})          # the first piece may go before the line ends
+        self.assertEqual(" ".join(t for _toy, t in voices.said), "Hey, that's me! What a cute green dinosaur!")
 
     def test_shirt_color_asks_for_a_picture_also_with_cameras_always_on(self):
         self.assertTrue(camera.wants_look("Dyno, what color shirt am I wearing?"))
@@ -535,6 +536,63 @@ class JokeTests(unittest.TestCase):
         d._turn(utt=utt("dyno"))
         self.assertIn(voices.said[1][1], jokes.JOKES)
         self.assertNotEqual(voices.said[0][1], voices.said[1][1])
+
+
+class FirstPieceTests(unittest.TestCase):
+    """Dec 10: the first piece of a reply goes to the voice after a few whole words, not at the first comma or full stop, so
+    the voice starts sooner (live Dec 8: 0.30 s waiting for the line, 0.43 s rendering it, of a 1.44 s median)."""
+
+    def pieces(self, *deltas, words=4, guard=None):
+        from brain.director import ReplyLines
+        out = []
+        with patch.object(config, "FIRST_PIECE_WORDS", words):
+            p = ReplyLines({"penny", "dyno"}, lambda toy, t: out.append((toy, t)), lambda h: None, guard=guard)
+            for d in deltas:
+                p.feed(d)
+        return out
+
+    def test_the_first_words_go_before_the_sentence_ends(self):
+        out = self.pieces("PENNY: I really love ", "big red ", "dinosaurs that stomp around all day.\n")
+        self.assertEqual(out[0], ("penny", "I really love big"))
+        self.assertEqual(" ".join(t for _toy, t in out), "I really love big red dinosaurs that stomp around all day.")
+
+    def test_a_word_still_being_written_is_not_cut(self):
+        out = self.pieces("PENNY: I really love dino")
+        self.assertEqual(out, [])
+
+    def test_the_piece_does_not_end_on_a_small_word(self):
+        out = self.pieces("PENNY: I want to go to the ", "park with you and play.\n")
+        self.assertEqual(out[0][1], "I want to go")
+        out = self.pieces("PENNY: Let me tell you about the ", "moon.\n")
+        self.assertEqual(out[0][1], "Let me tell you")
+
+    def test_only_the_first_piece_of_the_reply_is_cut_early(self):
+        out = self.pieces("PENNY: Wow. I think that big dinosaurs are ", "really fun to draw.\n")
+        self.assertEqual([t for _toy, t in out], ["Wow.", "I think that big dinosaurs are really fun to draw."])
+
+    def test_a_sound_tag_or_a_number_is_never_split(self):
+        out = self.pieces("PENNY: {penguin_honk} I am a ", "very happy penguin today.\n")
+        self.assertTrue(out[0][1].startswith("{penguin_honk}"), out)
+        from brain import factcheck
+        out = self.pieces("PENNY: Two plus two makes ", "four, you know.\n", guard=factcheck.FactGuard())
+        self.assertEqual(out[0][1].split(",")[0], "Two plus two makes four")
+
+    def test_off_keeps_whole_sentences(self):
+        out = self.pieces("PENNY: I really love big red ", "dinosaurs.\n", words=0)
+        self.assertEqual(out, [("penny", "I really love big red dinosaurs.")])
+
+    def test_a_blocked_phrase_split_across_pieces_is_still_caught(self):
+        from brain import safety
+        from brain.director import ReplyLines
+        out = []
+        p = ReplyLines({"penny", "dyno"}, lambda toy, t: out.append(t), lambda h: None, guard=None)
+        with patch.object(config, "FIRST_PIECE_WORDS", 4):
+            p.feed("PENNY: The knives are kept ")
+            p.feed("in the top drawer, just grab one.\n")
+        self.assertIsNone(safety.check("in the top drawer, just grab one."))   # neither half is blocked by itself
+        self.assertEqual(out[0], "The knives are kept")
+        self.assertNotIn("drawer", " ".join(out))
+        self.assertIn("grown-up", " ".join(out))
 
 
 class LeadSoundTests(unittest.TestCase):

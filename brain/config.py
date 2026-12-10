@@ -154,6 +154,11 @@ def turn_start_ms() -> int:
     """Silence after which the segmenter hands the words to a turn (vad.Segmenter)."""
     return min(TURN_START_MS, END_SILENCE_MS) if TURN_START_MS > 0 else END_SILENCE_MS
 MIN_SPEECH_MS = 500
+# Dec 10: the first piece of a reply goes to the voice after this many whole words when no comma or full stop has come yet
+# (director.ReplyLines), not ending on a small word ("the", "to"). Live Dec 8 the first line took 0.30 s to finish and 0.43 s to
+# render, of a 1.44 s median from the child's last word to the toy's first. 0 = the first piece waits for punctuation as before.
+FIRST_PIECE_WORDS = int(os.environ.get("SENTIENT_FIRST_PIECE_WORDS", "4"))
+FIRST_PIECE_MAX_WORDS = 8     # past this many words without a place to stop, wait for punctuation after all
 SHORT_HOLD_MS = int(os.environ.get("SENTIENT_SHORT_HOLD_MS", "1000"))   # speech under the minimum waits this long for more (a name before a comma)
 SYNC_WINDOW_S = 180.0        # clock offset of each toy: estimated from the pings of the last 3 minutes (follows crystal drift)
 MIN_SPEECH_BARGE_MS = 200    # right after the child talks over a toy: a bare "Stop!" (under half a second) must still be heard
