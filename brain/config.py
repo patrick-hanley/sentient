@@ -244,6 +244,10 @@ LATENCY_PROFILE = "responsive"
 PLAY_FILLERS = True
 FILLER_AFTER_S = float(os.environ.get("SENTIENT_FILLER_AFTER_S", "2.5"))   # the opening filler ("Let me think!") plays only when no
                              # line of the answer is ready this long after the turn began: a quick answer starts with the answer
+OPENER_RATE = float(os.environ.get("SENTIENT_OPENER_RATE", "0.33"))   # share of the child's turns that open with a short word from
+                             # canned.OPENERS ("Um,", "Well,") right after the child stops (CONTINUE_HOLD_S); 0 = never
+ECHO_SHARE = float(os.environ.get("SENTIENT_ECHO_SHARE", "0.5"))   # of those turns, the share where the toy instead repeats the
+                             # child's last word as a question ("Max?", canned.echo_word) when it fits
 SOUND_LEAD_GAP = int(os.environ.get("SENTIENT_SOUND_LEAD_GAP", "4"))       # a reply to the child may open with a sound tag
                              # ({dino_roar}, {penguin_honk}) once in this many turns, unless the child's words call for the sound
 NOTE_RAISE_MAX = int(os.environ.get("SENTIENT_NOTE_RAISE_MAX", "2"))       # the toys may bring up one parent note themselves in this

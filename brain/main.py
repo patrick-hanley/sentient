@@ -86,7 +86,7 @@ def make_handler(hub, eyes, director, rec, voices):
                 v = eyes.views.get(u.path[7:].split(".")[0])
                 return self._send(200, v.annotated, "image/jpeg") if v and v.annotated else self._send(404, "")
             if u.path == "/canned":
-                lines = {t: {"Fillers": canned.FILLERS.get(t, []), "Greeting": [canned.GREETINGS[t]] if t in canned.GREETINGS else [],
+                lines = {t: {"Fillers": canned.FILLERS.get(t, []), "Openers": canned.OPENERS.get(t, []), "Greeting": [canned.GREETINGS[t]] if t in canned.GREETINGS else [],
                              **{name: [x for w, x in sc if w == t] for name, sc in canned.SCENES.items()}}
                          for t in config.TOY_ORDER}
                 return self._send(200, json.dumps({"scenes": list(canned.SCENES), "lines": lines}), "application/json")
@@ -297,7 +297,8 @@ def make_clip_sync(hub, voices, director):
             log.info("%s: firmware has no clip storage — fixed lines will stream", toy)
             return
         greet = canned.GREETINGS.get(toy)
-        lines = list(canned.FILLERS.get(toy, [])) + [x for sc in canned.SCENES.values() for t, x in sc if t == toy]
+        first = list(canned.OPENERS.get(toy, [])) + list(canned.FILLERS.get(toy, []))   # stored first: they must play at once
+        lines = first + [x for sc in canned.SCENES.values() for t, x in sc if t == toy]
         lines += [greet] if greet else []
         rank = {"character": 0, "story": 1, "halloween": 2}   # store in this order; the rest streams
         snd = sorted(voices.sounds.names(toy), key=lambda n: (rank.get(voices.sounds.index[n].get("set"), 1), n))
@@ -306,7 +307,9 @@ def make_clip_sync(hub, voices, director):
         needed = {voices.clip_id(toy, x) for x in lines} | {"hello"}
         if has_imu:
             needed |= {f"imu_{ev}" for ev in scripted.IMU_EVENTS}
-        if set(have) - needed:   # old voice/text versions: clear the flash and store a fresh set
+        missing_first = [x for x in first if voices.clip_id(toy, x) not in have]
+        if set(have) - needed or (have and missing_first):   # old voice/text versions, or new openers/fillers that would not fit
+            # behind older sounds: clear the flash and store a fresh set, the lines that must be instant first
             hub.clear_clips(toy)
             have = {}
         if has_imu:
@@ -380,7 +383,7 @@ def main():
     voices = Voices()
     config.pin(config.LLM_CORES)   # threads created from here on (LiteRT, HTTP, director) use the LLM cores
     log.info("pre-rendering canned scene + fillers…")
-    voices.prerender([(t, f) for t, fs in canned.FILLERS.items() for f in fs])
+    voices.prerender([(t, f) for d in (canned.FILLERS, canned.OPENERS) for t, fs in d.items() for f in fs])
     # Kokoro is slower than real time on a Pi: render the canned scene in the background, only
     # when no live speech or turn needs the voice engine (and only once: it's cached on disk).
     threading.Thread(target=voices.prerender, args=([l for sc in canned.SCENES.values() for l in sc] + scripted.all_lines(),),

@@ -1197,16 +1197,28 @@ class Director:
             if utt and config.PLAY_FILLERS and not story_on:
                 ftoy = toy if toy not in config.SPEAKER_BAD else next((t for t in online if t not in config.SPEAKER_BAD), toy)
                 f = random.choice(canned.FILLERS.get(ftoy, ["Hmm!"]))
+                opener = random.random() < config.OPENER_RATE and bool(canned.OPENERS.get(ftoy))
+                if opener:                               # a short "Um," at once, not "Let me think!" late; never the same twice running
+                    last = getattr(self, "_last_opener", None)
+                    f = random.choice([o for o in canned.OPENERS[ftoy] if o != last] or canned.OPENERS[ftoy])
+                    self._last_opener = f
+                tl["flags"]["opener"] = f if opener else None
 
                 answer_ready = threading.Event()         # set when the first line of the answer is about to play
 
                 def fill():
-                    until = time.time() + max(config.CONTINUE_HOLD_S if config.CONTINUE else 0, config.FILLER_AFTER_S)
+                    hold = config.CONTINUE_HOLD_S if config.CONTINUE else 0
+                    until = time.time() + (hold if opener else max(hold, config.FILLER_AFTER_S))
                     while time.time() < until:           # is the child going on? then no sound: the mics stay open
                         if self._gen != gen or self._went_on(utt, gen) or answer_ready.is_set():
                             return                       # ...and an answer that is ready needs no "Let me think!"
                         time.sleep(0.02)
-                    self.hub.play_line(ftoy, f, self.voices)
+                    echo = canned.echo_word(tl["heard"]) if opener and random.random() < config.ECHO_SHARE else None
+                    if echo and not safety.check(echo):   # the heard words are in (tl) only once the turn passed the ears' checks
+                        tl["flags"]["opener"] = echo
+                        self.hub.play(ftoy, self.voices.render(ftoy, echo))
+                    else:
+                        self.hub.play_line(ftoy, f, self.voices)
                 filler = threading.Thread(target=fill, daemon=True)
                 filler.answer_ready = answer_ready
                 filler.start()

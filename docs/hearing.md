@@ -537,3 +537,18 @@ The 4-8-year-olds (1,739 lines) with sound added:
   model guesses. Above 100% words wrong means extra words were written (the other child's speech).
 - The NAO robot mic, the nearest thing here to a toy's mic, is the worst of the three mics for both.
 - Not tested: these children through a toy's own mic and speaker chain, and children under 4.
+
+## Dec 10: a short opener before some answers ("Um,", "Well,", "Max?")
+
+In about one child's turn in three (`SENTIENT_OPENER_RATE`, default 0.33) the toy that heard the child says one short sound
+0.3 s after the child stops (`CONTINUE_HOLD_S`, so a child who goes on is not talked over), and the answer follows straight on.
+Half of those times (`SENTIENT_ECHO_SHARE` 0.5), when it fits, the toy instead repeats the child's last word as a question:
+"I have a dog named Max." -> "Max?" (`canned.echo_word`). No echo when the child asked something or made a request, when the
+last word is small or a time word, or when the child may be upset or hurt ("sad", "hurts", "fell", "miss"...).
+
+- Openers (`canned.OPENERS`, 6-8 per toy, all under ~0.9 s spoken) are stored first on each Atom's flash, so they play with no
+  voice or Wi-Fi delay; the flash is re-stored once when they are new. The echo is made on the spot (~0.3 s voice) and streams.
+- Expected effect: first sound ~0.6 s after the child instead of ~1.4 s in those turns. Cost: the answer waits for the opener
+  to end, so an answer ready before the opener finishes starts up to ~0.3 s later than it would have.
+- NOT heard or tested live yet (audio muted). Renders to listen to: `docs/private/openers/` (git-ignored; includes a few longer
+  candidates that were dropped).

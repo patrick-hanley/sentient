@@ -159,13 +159,16 @@ class PipelineTests(unittest.TestCase):
     def setUp(self):
         config.apply_latency_profile("responsive")
         config.PLAY_FILLERS = False   # these tests check reply content; fillers have their own test
+        self._opener = patch.object(config, "OPENER_RATE", 0.0)   # openers are random: on only in their own tests
+        self._opener.start()
+        self.addCleanup(self._opener.stop)
 
-    def _one_line_turn(self, delay=0.0):
+    def _one_line_turn(self, delay=0.0, said="Dyno, hi!"):
         class OneLine(Backend):
             hears_audio = False
 
             def transcribe(self, wav):
-                return "Dyno, hi!"
+                return said
 
             def stream(self, *args, **kwargs):
                 time.sleep(delay)
@@ -189,6 +192,40 @@ class PipelineTests(unittest.TestCase):
         self.assertEqual(len(rendered), 2)
         self.assertEqual([r in canned.FILLERS["dyno"] for r in sorted(rendered, key=lambda r: r == "Hi, friend!")], [True, False])
         self.assertEqual(director.hub.played, ["dyno", "dyno"])
+
+    def test_an_opener_plays_at_once_and_the_answer_follows(self):
+        """Dec 10: in some turns the toy says one short word ("Um,") right after the child stops, then the answer."""
+        config.PLAY_FILLERS = True
+        with patch.object(config, "OPENER_RATE", 1.0), patch.object(config, "ECHO_SHARE", 0.0), \
+                patch.object(config, "CONTINUE_HOLD_S", 0.05):
+            director, rendered = self._one_line_turn(delay=0.3)
+        self.assertEqual(len(rendered), 2)
+        self.assertIn(rendered[0], canned.OPENERS["dyno"])
+        self.assertEqual(rendered[1], "Hi, friend!")
+        self.assertEqual(director.hub.played, ["dyno", "dyno"])
+
+    def test_openers_are_neutral_words(self):
+        for toy, lines in canned.OPENERS.items():
+            for line in lines:
+                self.assertLessEqual(len(line.split()), 2, line)
+                self.assertNotRegex(line.lower(), r"ooh|yay|wow|great|nice|haha", toy)
+
+    def test_echo_repeats_the_childs_last_word_as_a_question(self):
+        config.PLAY_FILLERS = True
+        with patch.object(config, "OPENER_RATE", 1.0), patch.object(config, "ECHO_SHARE", 1.0), \
+                patch.object(config, "CONTINUE_HOLD_S", 0.05):
+            director, rendered = self._one_line_turn(delay=0.3, said="I have a dog named Max.")
+        self.assertEqual(rendered, ["Max?", "Hi, friend!"])
+
+    def test_echo_only_where_it_fits(self):
+        e = canned.echo_word
+        self.assertEqual(e("I have a dog named Max."), "Max?")
+        self.assertEqual(e("We went to the beach"), "Beach?")
+        self.assertEqual(e("I built a tower of blocks."), "Blocks?")
+        for said in ("Why is the sky blue?", "I am sad today.", "My knee hurts.", "I fell off my bike.", "Hi Dyno!",
+                     "Goodnight toys.", "Let us count to five", "I want it now.", "Dinosaurs", "I like it really",
+                     "My grandma died", "I miss my dad"):
+            self.assertIsNone(e(said), said)
 
     def test_fillers_are_words_not_recorded_noises(self):
         for toy, lines in canned.FILLERS.items():
