@@ -157,3 +157,9 @@ int4 is no faster than int8 (pico, nano) or slower (mini). Pico is about twice a
 English voices (Eleanor, Edith, Otis, Frank) are new and not heard yet; none of Jasper, Rosie or Bella exists in version 2.
 The GPU was not tried again: the Dec 5 test lost because the voice shares the GPU with Gemma, which int4 does not change.
 Install: `/data/kitten2` (Python 3.12, `pip install kittenml`; spaCy needs pip in the venv to fetch its English model).
+
+**Dec 11: Patrick listened on the Mac** (one line, "Hi friend! Do you want to count to five with me? ..."; renders in
+docs/private/voices-kitten2, not in git). Good: the live Jasper, Rosie and Bella; Kitten 2 nano Eleanor, Serena, Iris
+and Grace. Bad: all four pico voices (Eleanor, Edith, Otis, Frank), and nano Martha, Edith, Otis, Vincent, Max and Danny.
+So the fast pico model is out, and no Kitten 2 male voice passed (Dyno stays Jasper). The four good nano voices are all
+female and no faster than the live voice, so they are only worth trying for Penny or Sage if they sound better on the Atoms.
