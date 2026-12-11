@@ -351,6 +351,8 @@ class LlamaCppBackend:
                 cmd += ["--mmproj", str(config.MMPROJ_GGUF)]
             if gpu:
                 cmd += ["-ngl", "99"]
+                if config.LLAMA_SPEC:
+                    cmd += ["--spec-type", config.LLAMA_SPEC]   # speculative decoding: same words, written faster
             if config.LLAMA_AUDIO:
                 cmd += ["-np", "1", "--reasoning-budget", "0"]   # one slot keeps the system prompt cached between turns
             if config.LLAMA_LORA:

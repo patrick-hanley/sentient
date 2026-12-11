@@ -24,6 +24,7 @@ LLAMA_AUDIO = os.environ.get("SENTIENT_LLAMA_AUDIO", "0") == "1"   # llama.cpp h
 LLAMA_PREFILL = os.environ.get("SENTIENT_LLAMA_PREFILL", "0") == "1"   # see LlamaCppBackend.prefill_heard
 LLAMA_READ_AHEAD = os.environ.get("SENTIENT_LLAMA_READ_AHEAD", "1") == "1"   # see LlamaCppBackend.read_ahead
 LLAMA_AHEAD_TIMEOUT_S = float(os.environ.get("SENTIENT_LLAMA_AHEAD_TIMEOUT_S", "6"))
+LLAMA_SPEC = os.environ.get("SENTIENT_LLAMA_SPEC", "ngram-cache")   # llama-server --spec-type on the GPU: guesses words from replies already written; Dec 10 first piece ~350 -> ~300 ms, p90 ~510 -> ~390 (docs/jetson.md). "" = off
 LLAMA_LORA = os.environ.get("SENTIENT_LLAMA_LORA", "")             # a GGUF LoRA adapter (tools/finetune): the fine-tune path, see gemma-kids-social-model-plan.md
 LLAMA_SERVER = os.environ.get("SENTIENT_LLAMA_SERVER", "")         # llama-server binary when it is not on PATH (Jetson: /data/build/llama.cpp/build/bin/llama-server)
 GENIEX_URL = os.environ.get("SENTIENT_GENIEX_URL", "http://127.0.0.1:18181").rstrip("/")

@@ -46,3 +46,36 @@ the stock model. Merging an adapter needs the brain stopped and 16 GB of tempora
 ## To do
 Done since: spoken-question turns are timed on every turn (the dashboard's latency breakdown and the turn log, `LATENCY.md`),
 and the Parent Board PIN is set on this brain. Still open: try vision on the GPU (`docs/vision.md`, Jetson to-do).
+
+## Dec 10: making Gemma faster (`tools/speed_bench.py`, `tools/speed_run.sh`; brain stopped, nothing played)
+
+Round 12 (Q4_0) on llama-server, the live text turn (14 child lines, 28-42 turns per setting), FIRST_PIECE_WORDS 4. "First
+piece" = request sent to the first piece the voice would get. Medians; current settings measured five times (338-358 ms).
+
+| Setting | First piece | p90 | Whole reply | Writing |
+|---|---|---|---|---|
+| Current (flash attention auto = on) | ~350 ms | ~510 ms | ~570 ms | 34.2 tok/s |
+| Flash attention off | 636 ms | 880 | 880 | 23.7 |
+| KV cache q8_0 | 382 | 527 | 590 | 32.5 |
+| `-ub 128` | 358 | 449 | 562 | 34.3 |
+| **`--spec-type ngram-cache`** (3 runs) | **294 / 308 / 305** | **383-487** | **468-514** | 36.5-38.1 |
+| `--spec-type ngram-simple` / `ngram-mod` | 366 / 362 | 483 / 550 | 559 / 588 | 34 |
+| Google's E2B MTP drafter, Q8_0 (3 runs) | 322 / 314 / 321 | 416-453 | 510-552 | 36.3-38.4 |
+| MTP drafter Q4_0 | 330 | 419 | 550 | 37.5 |
+| MTP + ngram-cache | 298 | 396 | 468 | 35.7 |
+| Gemma 3 270M as draft | 362 | 503 | 580 | 34.2 |
+| Q4_K_M / Q4_K_S | 388 / 393 | 598 / 576 | 712 / 642 | 28.6 / 29.1 |
+| IQ4_NL / IQ4_XS | 361 / 464 | 552 / 672 | 592 / 822 | 33.0 / 25.1 |
+| Q3_K_M | 552 | 761 | 931 | 20.7 |
+| Prompt line "first sentence one to three words" | 340 | 478 | 556 | 34.3 |
+
+- **Live since Dec 10: `--spec-type ngram-cache`** (`SENTIENT_LLAMA_SPEC`, empty = off): about 50 ms off the first piece and
+  ~120 ms off the slow tail. Speculative decoding checks every guessed word with the model, so the replies are the same kind
+  as before; no extra model is loaded.
+- Google's MTP drafter (`ggml-org/gemma-4-E2B-it-GGUF`, `mtp-*.gguf`, in `/data/models/draft`) guesses right only ~28% of the
+  time on the fine-tuned model at temperature 0.8; with ngram-cache it adds nothing. Gemma 3 270M as draft: no gain.
+- Every other quantization is slower than Q4_0 on this GPU (Q4_0 has the fastest CUDA kernels); the files are all 3.2-3.4 GB
+  because the per-layer embedding table dominates. Kept in `/data/ft/toys-round12-*.gguf`, f16 in `merged-round12-f16.gguf`.
+- A short first sentence: the prompt line shortened it (5 -> 3 words) but saved only ~10 ms, because the first piece already
+  goes after four words. Not worth a training round; not adopted.
+- First text arrives ~125 ms after the request in every setting: that is reading the new turn (~75 tokens), not writing.
