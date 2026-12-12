@@ -166,11 +166,17 @@ class ChildLeadsTests(unittest.TestCase):
         self.assertEqual(model.calls, [])
         self.assertEqual(voices.said, [("sage", canned.LISTENING["sage"])])
 
-    def test_a_child_turn_gets_at_most_two_lines(self):
-        model = ISpyModel(["DYNO: Pizza!\nSAGE: Pizza is round.\nPENNY: Cheesy circle!\nHEARD: x"], said=["What's my favorite food?"])
+    def test_a_child_turn_gets_at_most_three_lines(self):
+        model = ISpyModel(["DYNO: Pizza!\nSAGE: Pizza is round.\nPENNY: Cheesy circle!\nDYNO: Yum!\nHEARD: x"], said=["What's my favorite food?"])
         d, hub, voices = director(model)
         d._turn(utt=utt("dyno"))
-        self.assertEqual([w for w, _t in voices.said], ["dyno", "sage"])
+        self.assertEqual([w for w, _t in voices.said], ["dyno", "sage", "penny"])
+
+    def test_no_line_for_the_named_toy_still_answers(self):
+        model = ISpyModel(["PENNY: Hello there!\nHEARD: x"], said=["Dyno, can you hear me?"])
+        d, hub, voices = director(model)
+        d._turn(utt=utt("penny"))
+        self.assertEqual(voices.said, [("dyno", canned.NO_LINE["dyno"])])
 
     def test_a_child_turn_has_no_curriculum_block(self):
         model = ISpyModel(["SAGE: Your favorite food is pizza!"], said=["What is my favorite food?"])
@@ -184,7 +190,7 @@ class ChildLeadsTests(unittest.TestCase):
         called = []
         d._turn = lambda **k: called.append(k)
         d.last_activity = 0
-        d._last_child_t = time.time() - 30                            # the child spoke 30 s ago
+        d._last_child_t = time.time() - config.IDLE_AFTER_CHILD_S / 2   # the child spoke a moment ago
         d._maybe_event()
         self.assertEqual(called, [])
         d._last_child_t = time.time() - config.IDLE_AFTER_CHILD_S - 1

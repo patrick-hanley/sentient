@@ -57,8 +57,9 @@ def system_prompt() -> str:
                  '(then the HEARD line). Example: the child says "Stop talking please" -> you reply:\nSTOP\nHEARD: Stop talking please\n'
                  if config.CHILD_LEADS and not config.HEARD_FIRST else "")
     child_rule = ('- THE CHILD LEADS. When the child speaks, the first toy answers exactly what the child said or asked, fully and kindly, '
-                  'and the toys stay on the child\'s subject until the child changes it. A question gets ONE toy\'s real answer first; at most '
-                  'one other toy adds a short line. Never change the subject away from the child. If the child asks about something in '
+                  'and the toys stay on the child\'s subject until the child changes it. A question gets ONE toy\'s real answer first; then '
+                  'one or two other toys usually react to it in a short line: agree, add a fun fact, joke, or ask the child something '
+                  'about it. Never change the subject away from the child. If the child asks about something in '
                   '[PRIVATE NOTES], answer from the notes like a friend who knows.'
                   if config.CHILD_LEADS else
                   "- If the child brings up something else (video games, TV, movies, anything), reply kindly in at most five words, then ask a "
@@ -1628,6 +1629,7 @@ class Director:
                                 trace.mark("first_model_text_ms")
                                 if tl.get("story") or tl.get("story_end"):
                                     tl["raw"] = (tl.get("raw", "") + delta)[:400]
+                                tl["model_text"] = (tl.get("model_text", "") + delta)[:400]   # for the no-line log below
                                 if RAW_DEBUG:            # SENTIENT_DEBUG_RAW=1: the model's own text, RAM only, for a debugging session
                                     with open("/dev/shm/sentient-raw.txt", "a") as fh:
                                         fh.write(delta)
@@ -1736,7 +1738,12 @@ class Director:
                 parser.count = 1
             if not parser.count and not tl.get("story") and not tl.get("ack") and not tl.get("mute") and not (
                     self._gen != gen and self._cont):      # cut by the child going on: answered with the rest, not a failure
-                raise ValueError("Model produced no labelled line for an online toy")
+                log.warning("no toy line for %s; the model wrote: %r", sorted(online), tl.get("model_text", "")[:200])
+                who = tl["flags"].get("named") or toy
+                if self._gen != gen or who not in online:
+                    raise ValueError("Model produced no labelled line for an online toy")
+                tl["flags"]["fallback"] = True       # the child was not left with only an opener: the named or nearest toy answers
+                line_ready(who, canned.NO_LINE.get(who, "I'm here! Tell me more."))
             pipeline.finish()
         except Exception:  # noqa: BLE001
             status = "failed"
