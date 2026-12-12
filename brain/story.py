@@ -50,7 +50,8 @@ def _norm(text: str) -> str:
 _ASKS_TOYS = re.compile(r"\b(?:can|could|will|would|are|do) you\b|\b(?:read|tell) (?:me|us)\b|\byou (?:read|tell)\b")
 _START = re.compile(r"\b(?:im going to|i am going to|im gonna|i will|ill|let me|i want to|can i|may i|i can) (?:read|tell)\b.{0,30}\b(?:story|book|you)\b"
                     r"|\bread(?:ing)? (?:to )?(?:you|yall|everyone|everybody|the toys)\b.{0,30}\b(?:story|book)\b"
-                    r"|\b(?:were|we are|im|i am|(?:daddy|dad|mommy|mom|mama|papa)(?:s| is)?) (?:reading|telling)\b.{0,30}\b(?:story|book)\b"
+                    r"|^(?:ok(?:ay)? |now |so )*read (?:the|a|my|this|our) (?:story|book)\b"
+                    r"|\b(?:were|we are|im|i am|(?:daddy|dad|mommy|mom|mama|papa)(?:s| is)?) (?:still |just )?(?:reading|telling)\b.{0,30}\b(?:story|book)\b"
                     r"|\b(?:lets|let us) (?:read|tell)\b.{0,30}\b(?:story|book)\b"
                     r"|\b(?:going to|gonna|about to|time to) read\b.{0,20}\b(?:story|book)\b"
                     r"|\blisten to (?:my|this|a|the) (?:story|book)\b|\bhear (?:my|this) (?:story|book)\b"
@@ -80,7 +81,7 @@ def wants_story(text: str) -> bool:
 
 _END = re.compile(r"(?:^|[.!?,;]\s*)(?:and\s+)?(?:that'?s\s+|that is\s+)?the end[.!\s]*$|ever after[,.!]?\s+the end[.!\s]*$", re.I)
 _END_N = re.compile(r"\b(?:story|book) is (?:over|done|finished)\b|\b(?:im|i am|were|we are) (?:all )?(?:done|finished)(?: reading| with (?:the|my|this) (?:story|book))?$"
-                    r"|\b(?:done|finished) reading\b|\bfinished (?:the|my|this) (?:story|book)\b|\bthats (?:it|all|the whole story)$")
+                    r"|\b(?:done|finished) reading\b|\bfinished (?:the|my|this) (?:story|book)\b|\bthats the whole story$")   # not "that's it": said mid-story three times, live Dec 12
 
 
 def ends(text: str) -> bool:
@@ -144,7 +145,7 @@ CUES: dict[str, tuple[str, str]] = {
     "goose": (r"honk\w*", r"goose|geese|goos[ei]y?|gander|\w+ poos\w*"),      # before penguin_honk: a honk is the goose's when both exist
     "turkey": (r"gobbl\w+(?! (?:\w+ ){0,3}up\b)", r"turkeys?|turkey ?lurk\w*|\w+ lurk(?:y|ey|ie)|t[eu]r[ck]\w*l\w* [ck]\w+"),   # "gobbled it all up" is eating
     "goat": (r"maa+(?:ed)?|bleat\w*", r"(?:billy |nanny )?goats?|billy (?:go|goff|gough|gruff)"),
-    "hooves": (r"tr[ia]m?p\w* tr[ia]m?p\w*|clip ?clop\w*|clipp\w* clopp\w*|hoof ?beats?|hoo(?:fs|ves) (?:clattered|pounded|thundered)|gallop\w*|trott\w*", r""),
+    "hooves": (r"tr[ia]m?p\w* tr[ia]m?p\w*|clip ?clop\w*|cli(?:p|ck) ?clo(?:p|ck)\w*|clipp\w* clopp\w*|hoof ?beats?|hoo(?:fs|ves) (?:clattered|pounded|thundered)|gallop\w*|trott\w*", r""),
     "puff": (r"huff\w*|puff\w*|bl(?:ow|ew|own) (?:\w+ )?house (?:in|down)", r""),
     "slurp": (r"slurp\w*|lapp(?:ed|ing) (?:it )?up", r"porridge"),
     "crack": (r"crack\w*|(?:broke|broken) (?:\w+ ){0,2}(?:in|to|into) (?:two|half|pieces|bits)|snapped in (?:two|half)", r""),
@@ -162,7 +163,7 @@ CUES: dict[str, tuple[str, str]] = {
                    r""),
     "splash": (r"splash\w*|(?:jumped|fell|dived|dove|leaped|hopped|tumbled|tossed|threw|thrown|pushed)(?: \w+){0,2} in(?:to)? the (?:water|pond|lake|river|stream|sea|ocean|pool|puddle|pot|well)", r""),
     "bubbles": (r"bubbl\w*", r""),
-    "clock": (r"tick\w* ?tock|ticking|clock struck|clock chimed", r"clocks?"),
+    "clock": (r"tick\w* ?tock|ticking|clock struck|clock chimed", r"(?<!clip )(?<!click )clocks?"),   # "clip clock" is clip-clop misheard (live Dec 12)
     "school_bell": (r"school bell|bell rang|bell rings", r""),
     "applause": (r"clapp\w*|applau\w*|cheered|cheering", r""),
     "yawn": (r"yawn\w*", r""),
