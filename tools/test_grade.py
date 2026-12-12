@@ -104,6 +104,10 @@ class Harness(unittest.TestCase):
         self.assertAlmostEqual(hub2.log[1]["s"] - hub2.log[0]["e"], G.GAP_MIN_S, places=2)
 
     def test_real_director_turn_on_stub(self):
+        from unittest import mock
+        from brain import config
+        mock.patch.object(config, "REPEAT_WINDOW_S", 0).start()     # the stub says the same lines every turn
+        self.addCleanup(mock.patch.stopall)
         llm = G.StubToyLLM()
         for kind in G.KINDS:
             sc = next(s for s in G.scenarios("tune") if s["kind"] == kind and s["lead"] == "sage")

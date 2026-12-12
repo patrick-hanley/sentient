@@ -73,7 +73,8 @@ class Sounds:
         return sorted(n for n, v in self.index.items() if toy is None or v.get("toy") in (None, toy))
 
     def prompt_list(self) -> str:
-        shown = {n: v for n, v in self.index.items() if not n.startswith(SLEEP_ONLY)}   # snores are for sleeping toys, not chatter
+        shown = {n: v for n, v in self.index.items() if not n.startswith(SLEEP_ONLY) and not n[-1].isdigit()}   # snores are for
+                                                   # sleeping toys; "munch2" is a second recording of munch (story.VARIANTS)
         story = ", ".join(n for n, v in shown.items() if not v.get("toy") and v.get("set") != "halloween")
         spooky = ", ".join(n for n, v in shown.items() if v.get("set") == "halloween")
         own = "; ".join(f"{t.upper()}: {', '.join(n for n, v in shown.items() if v.get('toy') == t)}"

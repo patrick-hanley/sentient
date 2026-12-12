@@ -172,6 +172,26 @@ class ChildLeadsTests(unittest.TestCase):
         d._turn(utt=utt("dyno"))
         self.assertEqual([w for w, _t in voices.said], ["dyno", "sage", "penny"])
 
+    def test_toy_chat_drops_a_line_said_lately(self):
+        model = Model(["DYNO: What is the most amazing art you have seen?\nSAGE: I love painted pots!\nHEARD: -"] * 2)
+        d, hub, voices = director(model)
+        d._turn(event="chat")
+        d._turn(event="chat")
+        self.assertEqual(d.turn_lines, [])
+        self.assertEqual(len(voices.said), 2)
+
+    def test_at_the_end_of_a_story_two_toys_talk_about_it(self):
+        model = ISpyModel(["DYNO: The troll fell in the stream!\nSAGE: Splash! Which goat did you like best?"],
+                          said=["The end."])
+        d, hub, voices = director(model)
+        d._story_until = time.time() + 60
+        d._story_text = ["The troll lived under the bridge.", "The big goat tossed him into the stream."]
+        d._turn(utt=utt("penny"))
+        who = [w for w, _t in voices.said]
+        self.assertEqual([w for i, w in enumerate(who) if not i or who[i - 1] != w], ["penny", "dyno", "sage"])   # a line may come in pieces
+        self.assertIn("The big goat tossed him into the stream.", model.calls[-1]["text"])
+        self.assertIn("[ORDER] DYNO, SAGE", model.calls[-1]["text"])
+
     def test_no_line_for_the_named_toy_still_answers(self):
         model = ISpyModel(["PENNY: Hello there!\nHEARD: x"], said=["Dyno, can you hear me?"])
         d, hub, voices = director(model)

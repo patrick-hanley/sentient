@@ -36,6 +36,11 @@ NOT_WORDS = {"", "mm", "mhm", "hmm", "hm", "uh", "um", "ah", "oh", "eh", "huh", 
 LINE = re.compile(r"^\s*[*#\-\s]*<?(HEARD|" + "|".join(NAMES.values()) + r")>?\s*[*]*\s*:\s*(.*)$", re.I)
 
 
+def _plain(text: str) -> str:
+    """A toy line as bare lowercase words (no sound tags, no punctuation), for spotting a repeat."""
+    return " ".join(re.findall(r"[a-z0-9']+", re.sub(r"\{[a-z_]+\}", " ", text.lower())))
+
+
 def system_prompt() -> str:
     toys = "\n".join(f"- {NAMES[k]} ({t['looks']}): {t['persona']}" for k, t in config.TOYS.items())
     topics = "\n".join(f"- {t}" for t in config.TOPICS)
@@ -428,6 +433,7 @@ class Director:
         self.convlog = convlog.ConvLog()           # what was said, per turn, for review (RAM only)
         self._quiet_until = 0.0                    # the child said stop: no toy-to-toy chat until then
         self._story_until = 0.0                    # story mode (brain/story.py): the child reads, the toys only add sounds
+        self._story_var: dict[str, int] = {}      # which recording of a sound plays next (story.VARIANTS)
         self._story_text: list[str] = []           # the story so far (RAM only), for one kind line at "the end"
         self._story_last: dict = {}                # sound -> when it last played (no bark on every sentence)
         self._story_n = 0
@@ -447,6 +453,7 @@ class Director:
         self._story_sound_t = (0.0, 0.0)           # when the last story sound played (wall clock)
         self._last_child_t = 0.0                   # when the child last spoke (toy chats wait IDLE_AFTER_CHILD_S after it)
         self.turn_lines: list = []                 # lines handed to speech this turn (recorded even when the speakers are muted)
+        self._recent_said = collections.deque(maxlen=200)   # (time, plain words) of every toy line lately, for _said_before
         self.last_look = None                      # the dashboard look: what the recogniser found + annotated frame (popped at once)
         self._since_sound = 99                     # child turns since a reply last opened with a recorded sound
         self._ispy_until = 0.0                     # an I spy game is on until then (each turn of the game takes one picture)
@@ -922,6 +929,17 @@ class Director:
             self._note_raised[k] = [x for x in self._note_raised.get(k, []) if x > self._note_turn - config.NOTE_RAISE_GAP and x != self._note_turn] + [self._note_turn]
         return True
 
+    def _said_before(self, text: str) -> bool:
+        """Toy chat only: this line (or a piece of four words or more) was already said in the last REPEAT_WINDOW_S (live Dec 12:
+        the same "What is the most amazing Native art you have heard about?" and the same jewelry lines three chats running)."""
+        p = _plain(text)
+        if len(p.split()) < 4:
+            return False
+        now = time.time()
+        self._recent_said = collections.deque(((t, x) for t, x in self._recent_said if now - t < config.REPEAT_WINDOW_S),
+                                              maxlen=200)
+        return any(p in x or difflib.SequenceMatcher(None, p, x).ratio() >= 0.85 for _t, x in self._recent_said)
+
     _FILL = frozenset("a an and are at be but can did do does for from have i i'm in is it it's me my no not of oh ok okay on or so "
                       "that the then there this to too um was we what when with yes you your".split())
 
@@ -1153,7 +1171,8 @@ class Director:
         self._scene_line, self._scene_last = 0, None
         order = ", ".join(NAMES[t] for t in plan_order(online))
         return (f"Nobody has talked for a while. The toys chat about {seed} to invite the child to play. "
-                f"[ORDER] {order}. One short line each, each reacting to the one before.")
+                f"[ORDER] {order}. One short line each, each reacting to the one before. Say new things: never repeat an "
+                f"earlier line.")
 
     def _turn(self, utt=None, event=None):
         if not self._turn_lock.acquire(blocking=False):
@@ -1463,7 +1482,11 @@ class Director:
                 if not self._note_line(text, first=not self.turn_lines):
                     tl["flags"]["note_capped"] = True   # the same parent note again: this line is left out
                     return
+                if not utt and self._said_before(text):
+                    tl["flags"]["repeat_dropped"] = tl["flags"].get("repeat_dropped", 0) + 1
+                    return
                 self.turn_lines.append((who, text))
+                self._recent_said.append((time.time(), _plain(text)))
                 if scripted.leaks_note(text):   # a toy must never reveal that a parent wrote anything: play something safe, once
                     if deflected:
                         return
@@ -1654,10 +1677,10 @@ class Director:
                             tl["story_end"] = True
                             at = toy if toy in speakers else speakers[0]
                             line_ready(at, canned.STORY_END.get(at, story.END_LINE))   # at once; the model's own line follows
-                            at2 = next((t for t in speakers if t != at), at)     # another toy adds the line about the story
-                            tl["story_end"], tl["raw"] = at2, ""
-                            prompt = base + story.end_prompt(nxt[1], NAMES[at2])
-                            parser = ReplyLines([at2], line_ready, lambda _t: None, guard, None, max_lines=1)
+                            rest = [t for t in speakers if t != at][:2] or [at]   # the other toys talk about the story
+                            tl["story_end"], tl["raw"] = rest[0], ""
+                            prompt = base + story.end_prompt(nxt[1], [NAMES[t] for t in rest])
+                            parser = ReplyLines(rest, line_ready, lambda _t: None, guard, None, max_lines=len(rest))
                         else:
                             prompt = base + story.ask_prompt(nxt[1])
                             parser = ReplyLines([nxt[2]], line_ready, heard, guard, None, max_lines=1)
@@ -1909,7 +1932,7 @@ class Director:
 
     def _story_begin(self):
         self._story_until = time.time() + config.STORY_IDLE_S
-        self._story_text, self._story_last, self._story_rms = [], {}, 0.0
+        self._story_text, self._story_last, self._story_rms, self._story_var = [], {}, 0.0, {}
         self._story_suspect = False
         self._story_short()
         log.info("story mode on: the toys only add sounds")
@@ -1962,7 +1985,7 @@ class Director:
         if story.ends(text):
             self._story_until = 0.0
             tl["flags"]["story"] = "end"
-            tl["story_next"] = ("end", " ".join(self._story_text)[-config.STORY_RECALL_CHARS:])
+            tl["story_next"] = ("end", story.recall(self._story_text))
             self._story_short(False)
             log.info("story mode off (the end)")
             return
@@ -1986,19 +2009,21 @@ class Director:
         now = time.time()
         snd = getattr(self.voices, "sounds", None)
         skip = {n for n, t in self._story_last.items() if now - t < config.STORY_REPEAT_S}
-        names = story.pick_all(text, set(snd.pcm) if snd else None, skip, config.STORY_CHORUS_MAX)
+        rest = {n for n, t in self._story_last.items() if now - t < config.STORY_MENTION_REPEAT_S}
+        names = story.pick_all(text, set(snd.pcm) if snd else None, skip, config.STORY_CHORUS_MAX, rest)
         # A reader's commas cut one sentence into several turns ("Trip," / "trap," / "went the bridge": live Nov 28, with the
         # 0.4 s end pause), and a sound's words can straddle the cut. So the pieces of the last few seconds are also read as one.
         frags = [x for x in getattr(self, "_story_frags", []) if now - x[0] < config.STORY_JOIN_S]
         if not names and frags:
             names = story.pick_all(" ".join([x[1] for x in frags] + [text]), set(snd.pcm) if snd else None,
-                                   skip | {n for x in frags for n in x[2]}, config.STORY_CHORUS_MAX)
+                                   skip | {n for x in frags for n in x[2]}, config.STORY_CHORUS_MAX, rest)
             if names:
                 tl["flags"]["joined"] = True
         self._story_frags = frags[-6:] + [(now, text, list(names))]
         if names and now - self._story_fast_t < config.STORY_BACKUP_AFTER_S:
             names = []    # the fast recogniser already gave this sentence its sounds: one added now would come seconds late and
                           # out of order (live Nov 21: the bray 2.5 s and the bark 6 s after "brayed, barked, mewed and crowed")
+        names = story.troll_story(names, " ".join(self._story_text))
         if names:     # played at once: every tenth of a second later is further into the child's next sentence
             tl["story_sound"] = "+".join(filter(None, [tl.get("story_sound")] + names))
             self.turn_lines += self._story_play(names, toy, online)
@@ -2023,7 +2048,9 @@ class Director:
             snd = getattr(self.voices, "sounds", None)
             now = time.time()
             names = story.heard_so_far(text, final, set(snd.pcm) if snd else None,
-                                       {n for n, t in self._story_last.items() if now - t < config.STORY_REPEAT_S})
+                                       {n for n, t in self._story_last.items() if now - t < config.STORY_REPEAT_S},
+                                       {n for n, t in self._story_last.items() if now - t < config.STORY_MENTION_REPEAT_S})
+            names = story.troll_story(names, " ".join(self._story_text + [text]))
             if final:     # for the conversation log (RAM, like the transcript): what the fast recogniser made of this stretch
                 self._story_ears_log = self._story_ears_log[-30:] + [[toy, text[-120:], "+".join(names)]]
             if names and online:
@@ -2042,10 +2069,12 @@ class Director:
         others = [t for t in good if t != heard_toy] or good
         plan = []
         for name in names:
+            self._story_last[name] = time.time()            # the cue's name: a repeat is judged by the sound, not the recording
+            self._story_var[name] = self._story_var.get(name, -1) + 1
+            name = story.variant(name, self._story_var[name], set(snd.pcm) if snd else None)
             owner = (snd.index.get(name) or {}).get("toy") if snd else None
             plan.append((owner if owner in good else others[self._story_n % len(others)], name))
             self._story_n += 1
-            self._story_last[name] = time.time()
         log.info("story sound: %s", ", ".join(f"{n} on {w}" for w, n in plan))
         with self._story_qlock:
             if self._story_q is None:
@@ -2074,7 +2103,7 @@ class Director:
                 cap = int(limit * config.SAMPLE_RATE)
                 if len(pcm) // 2 > cap:      # a short sound: the reading goes on underneath
                     x = np.frombuffer(pcm, "<i2")[:cap].astype(np.float32)
-                    n = int(0.2 * config.SAMPLE_RATE)
+                    n = int(min(config.STORY_FADE_S, limit / 3) * config.SAMPLE_RATE)
                     x[-n:] *= np.linspace(1.0, 0.0, n)
                     pcm = x.astype("<i2").tobytes()
                 if len(pcm) // 2 < config.STORY_TWICE_UNDER_S * config.SAMPLE_RATE:   # one bark is over before anyone hears it

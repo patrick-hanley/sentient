@@ -112,6 +112,11 @@ def asks_toy(text: str, name_rx: str) -> bool:
 # sound -> (what the thing DOES, the thing itself). An action ("barked") beats a mention ("the dog").
 CUES: dict[str, tuple[str, str]] = {
     "thunder": (r"thunder\w*|lightning", r"storm\w*"),
+    "stream": (r"rush\w* (?:\w+ )?(?:water|stream|river)|babbl\w*|gurgl\w*|burbl\w*|(?:stream|river|brook|creek|water) "
+               r"(?:rushed|flowed|ran|runs|flows|rushes|roared)", r"streams?|rivers?|brooks?|creeks?|waterfalls?|rapids"),
+    "munch": (r"munch\w*|chew\w*|chomp\w*|nibbl\w*|crunch\w*|graz(?:e|ed|es|ing)|(?:eat|eats|ate|eating|eaten|nibbl\w*) "
+              r"(?:\w+ ){0,4}(?:grass|hay|clover|carrots?|apples?|leaves|lettuce|cabbages?)", r""),
+    "bridge_creak": (r"ricket\w*|wobbl\w*(?: \w+){0,2} bridge|bridge (?:wobbled|shook|swayed)", r""),
     "rain": (r"rain\w*|drizzl\w*|pouring", r"puddles?|umbrellas?"),
     "wind": (r"wind (?:blew|howled|whistled|blows)|windy|breeze|gust\w*", r"wind"),
     "knock": (r"knock\w*|rapped (?:on|at)|tapp(?:ed|ing) (?:on|at) the (?:door|window)", r""),
@@ -131,8 +136,8 @@ CUES: dict[str, tuple[str, str]] = {
     "hen": (r"cluck\w*", r"hens?|henny|hen+[iy] ?pen+[iy]|honey ?penny|chickens?"),
     "goose": (r"honk\w*", r"goose|geese|goos[ei]y?|gander|\w+ poos\w*"),      # before penguin_honk: a honk is the goose's when both exist
     "turkey": (r"gobbl\w+(?! (?:\w+ ){0,3}up\b)", r"turkeys?|turkey ?lurk\w*|\w+ lurk(?:y|ey|ie)|t[eu]r[ck]\w*l\w* [ck]\w+"),   # "gobbled it all up" is eating
-    "goat": (r"maa+(?:ed)?", r"(?:billy |nanny )?goats?|billy (?:go|goff|gough|gruff)"),
-    "hooves": (r"tr[ia]m?p tr[ia]m?p|clip ?clop\w*|clipp\w* clopp\w*|hoof ?beats?|hoo(?:fs|ves) (?:clattered|pounded|thundered)|gallop\w*|trott\w*", r""),
+    "goat": (r"maa+(?:ed)?|bleat\w*", r"(?:billy |nanny )?goats?|billy (?:go|goff|gough|gruff)"),
+    "hooves": (r"tr[ia]m?p\w* tr[ia]m?p\w*|clip ?clop\w*|clipp\w* clopp\w*|hoof ?beats?|hoo(?:fs|ves) (?:clattered|pounded|thundered)|gallop\w*|trott\w*", r""),
     "puff": (r"huff\w*|puff\w*|bl(?:ow|ew|own) (?:\w+ )?house (?:in|down)", r""),
     "slurp": (r"slurp\w*|lapp(?:ed|ing) (?:it )?up", r"porridge"),
     "crack": (r"crack\w*|(?:broke|broken) (?:\w+ ){0,2}(?:in|to|into) (?:two|half|pieces|bits)|snapped in (?:two|half)", r""),
@@ -143,6 +148,11 @@ CUES: dict[str, tuple[str, str]] = {
     "frog": (r"ribbit\w*|croak\w*", r"frogs?|toads?"),
     "wolf": (r"howl\w*", r"wolf|wolves"),
     "bee": (r"buzz\w*", r"bees?"),
+    # something big lands in the water (the troll tossed into the stream): before the small splash
+    "big_splash": (r"ker ?splash\w*|(?:toss\w*|threw|thrown|throw\w*|fell|falls?|falling|fallen|crash\w*|plung\w*|plopp?\w*|dropp?\w*|"
+                   r"knock\w*|butt\w*|flung|fling\w*|hurl\w*|landed|sank|sunk)(?: \w+){0,3} in(?:to)? the (?:\w+ )?(?:water|stream|"
+                   r"river|lake|pond|sea|ocean)|(?:disappeared|vanished|sank|sunk|went) (?:down )?(?:under|beneath|into) the (?:\w+ )?water",
+                   r""),
     "splash": (r"splash\w*|(?:jumped|fell|dived|dove|leaped|hopped|tumbled|tossed|threw|thrown|pushed)(?: \w+){0,2} in(?:to)? the (?:water|pond|lake|river|stream|sea|ocean|pool|puddle|pot|well)", r""),
     "bubbles": (r"bubbl\w*", r""),
     "clock": (r"tick\w* ?tock|ticking|clock struck|clock chimed", r"clocks?"),
@@ -161,7 +171,9 @@ CUES: dict[str, tuple[str, str]] = {
     "spooky_organ": (r"organ", r"haunted"),
     "monster_laugh": (r"monster laughed|evil laugh", r"monsters?"),
     "bats": (r"bats (?:flew|flapped)", r"bats"),
-    "dino_roar": (r"roar\w*", r"dinosaurs?|t ?rex|dragons?|troll\w*|ogres?|giants?"),
+    "dino_roar": (r"roar\w*", r"dinosaurs?|t ?rex|dragons?"),
+    # after dino_roar: a roar with no troll in the sentence is Dyno's, unless the story has a troll (troll_story below)
+    "troll": (r"roar\w*|boom\w*|bellow\w*|growl\w*|snarl\w*|loom\w*", r"trolls?|ogres?|giants?"),
     "dino_growl": (r"growl\w*|snarl\w*", r"bears?"),
     "penguin_honk": (r"honk\w*", r"penguins?"),
     "sparkle": (r"sparkl\w*|twinkl\w*|magic wand", r"magic\w*|fair(?:y|ies)"),
@@ -173,9 +185,11 @@ _NOT = re.compile(r"\b(?:no|not|never|without|didnt|did not|wasnt|isnt|couldnt|w
 _LIKE = re.compile(r"\blike(?: \w+){0,2}$")     # "a face like three rainy days": a comparison, nothing is raining
 
 
-def pick(text: str, available=None, skip=()) -> str | None:
+def pick(text: str, available=None, skip=(), rest=()) -> str | None:
     """The one sound that fits these words, or None. An action beats a mention, then the longer match, then the later one.
-    `available`: the recordings that exist (None = all); `skip`: sounds played a moment ago (no bark on every sentence)."""
+    `available`: the recordings that exist (None = all); `skip`: sounds played a moment ago (no bark on every sentence);
+    `rest`: sounds played lately that only their action word brings back (Dec 12: "Billy Goat" named in every other sentence
+    bleated 12 times in one story)."""
     t = _norm(text)
     best = None
     for name, (act, thing) in _RX.items():
@@ -183,7 +197,7 @@ def pick(text: str, available=None, skip=()) -> str | None:
             continue
         negated = False
         for strength, rx in ((2, act), (1, thing)):
-            if rx is None or negated:
+            if rx is None or negated or (strength == 1 and name in rest):
                 continue
             for m in rx.finditer(t):
                 if _LIKE.search(t[:m.start()].rstrip()):
@@ -200,7 +214,7 @@ def pick(text: str, available=None, skip=()) -> str | None:
     return best[1] if best else None
 
 
-def pick_all(text: str, available=None, skip=(), most: int = 4) -> list[str]:
+def pick_all(text: str, available=None, skip=(), most: int = 4, rest=()) -> list[str]:
     """Every sound the words call for, in the order they are read: "the donkey brayed, the dog barked, the cat mewed and
     the rooster crowed" is four sounds. Only actions count here (a sentence that merely mentions a dog and a cat gets one
     sound from pick). Fewer than two actions: the single best sound, as pick gives it."""
@@ -220,11 +234,11 @@ def pick_all(text: str, available=None, skip=(), most: int = 4) -> list[str]:
             break
     if len(found) >= 2:
         return sorted(found, key=found.get)[:most]
-    one = pick(text, available, skip)
+    one = pick(text, available, skip, rest)
     return [one] if one else []
 
 
-def heard_so_far(text: str, final: bool, available=None, skip=()) -> list[str]:
+def heard_so_far(text: str, final: bool, available=None, skip=(), rest=()) -> list[str]:
     """Words still arriving from the fast recogniser (brain/storyears.py): the sounds they call for so far, in order. A sound
     starts at its action word ("barked") or as soon as its animal or thing is named ("the donkey ..."): waiting for the verb or
     the pause cost a second, and the recogniser often gets the verb wrong ("mewed" came out as "hued", live Nov 21). The last
@@ -244,6 +258,9 @@ def heard_so_far(text: str, final: bool, available=None, skip=()) -> list[str]:
                     continue
                 if not final and m.end() == len(t) and (not strong or m.end() - m.start() < 5):
                     continue
+                if not strong and name in rest:     # only named, played lately: it still decides whose sound a word is
+                    named.add(name)
+                    break
                 found[name] = min(found.get(name, m.start()), m.start())
                 acts.setdefault(m.start(), []).append(name) if strong else named.add(name)
                 break
@@ -253,6 +270,29 @@ def heard_so_far(text: str, final: bool, available=None, skip=()) -> list[str]:
             if n != keep:
                 found.pop(n, None)
     return sorted(found, key=found.get)
+
+
+# one sound, several recordings that take turns (Dec 12, Patrick: "for the troll sound, you can have multiple sounds including
+# the dyno"): the cue table names the first, the others play in turn
+VARIANTS = {"troll": ("troll", "dino_roar"), "munch": ("munch", "munch2"), "bridge_creak": ("bridge_creak", "bridge_creak2")}
+
+
+def variant(name: str, n: int, available=None) -> str:
+    """The n-th recording of this sound that exists."""
+    have = [v for v in VARIANTS.get(name, (name,)) if available is None or v in available] or [name]
+    return have[n % len(have)]
+
+
+_TROLL = re.compile(r"\b(?:trolls?|ogres?|giants?)\b")
+_DINO = re.compile(r"\b(?:dinosaurs?|t ?rex|dragons?)\b")
+
+
+def troll_story(names: list[str], story_so_far: str) -> list[str]:
+    """In a story with a troll (or ogre, giant) and no dinosaur, "suddenly there was a huge roar" is the troll's."""
+    t = _norm(story_so_far)
+    if "dino_roar" in names and _TROLL.search(t) and not _DINO.search(t):
+        return ["troll" if n == "dino_roar" else n for n in names]
+    return names
 
 
 def trim_lead(pcm: bytes, rate: int = 16000) -> bytes:
@@ -277,10 +317,31 @@ def model_sound(lines, available=None) -> str | None:
     return None
 
 
-def end_prompt(told: str, who: str = "") -> str:
+def recall(told: list[str], head: int = 300, tail: int = 900) -> str:
+    """The story for the toys to talk about: its start (who is in it) and its end (what happened), without repeats."""
+    parts = []
+    for x in told:        # a sentence often comes twice, cut and then whole, from two mics: keep the whole one
+        k = _norm(x)
+        if not k:
+            continue
+        if parts and _norm(parts[-1]) in k:
+            parts[-1] = x.strip()
+        elif not parts or k not in _norm(parts[-1]):
+            parts.append(x.strip())
+    t = " ".join(parts)
+    return t if len(t) <= head + tail else t[:head].rsplit(" ", 1)[0] + " ... " + t[-tail:].split(" ", 1)[-1]
+
+
+def end_prompt(told: str, who=()) -> str:
+    """At "the end" the other toys talk about the story (Dec 12, Patrick: "the toys can comment on the story we just read"):
+    each names a real part of it, reacting to the toy before, and the last asks the child about it."""
+    who = [who] if isinstance(who, str) else list(who)
+    order = ", ".join(w.upper() for w in who) if who else "SAGE, PENNY"
     return (f'The child just finished reading you a story. The story was: "{told}"\n'
-            f"{who or 'One toy'} says one short, kind thing about a part of the story. Reply with that one line only"
-            + (f", starting with {who}:" if who else "."))
+            f"[ORDER] {order}. One short line each, under 15 words. Each toy talks about a real part of THIS story: a character, "
+            "a funny, scary or exciting moment, or how it ended, and reacts to the toy before. Only the LAST toy asks the child a "
+            "question: one about the story (a favourite part or character, or what they would have done). Never retell the whole "
+            "story. Reply with the toy lines only: no HEARD line.")
 
 
 def end_line(raw: str) -> str:

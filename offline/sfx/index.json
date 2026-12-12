@@ -718,5 +718,89 @@
     "author": "mglennsound",
     "license": "CC0 1.0",
     "url": "https://freesound.org/people/mglennsound/sounds/678671/"
+  },
+  "stream": {
+    "desc": "a rushing stream",
+    "toy": null,
+    "set": "story",
+    "seconds": 4.0,
+    "query": "stream water flowing",
+    "freesound_id": "846435",
+    "title": "Close-Up Stream Droplets \u2013 Flowing Water Details",
+    "author": "NikoletB",
+    "license": "CC0 1.0",
+    "url": "https://freesound.org/people/NikoletB/sounds/846435/"
+  },
+  "munch": {
+    "desc": "munching (chomp)",
+    "toy": null,
+    "set": "story",
+    "seconds": 3.0,
+    "query": "munching crunching",
+    "freesound_id": "382660",
+    "title": "Chomp on Chip.wav",
+    "author": "bbrocer",
+    "license": "CC0 1.0",
+    "url": "https://freesound.org/people/bbrocer/sounds/382660/"
+  },
+  "big_splash": {
+    "desc": "something big landing in water",
+    "toy": null,
+    "set": "story",
+    "seconds": 2.17,
+    "query": "big splash water",
+    "freesound_id": "442773",
+    "title": "Big Water Splash",
+    "author": "qubodup",
+    "license": "CC0 1.0",
+    "url": "https://freesound.org/people/qubodup/sounds/442773/"
+  },
+  "troll": {
+    "desc": "a troll's deep roar",
+    "toy": null,
+    "set": "story",
+    "seconds": 3.0,
+    "query": "troll growl",
+    "freesound_id": "444445",
+    "title": "Demon Growl for Halloween Spooky Creepy Scary Monster Ghoul Ghost Sounds",
+    "author": "Voices_Of_Marz",
+    "license": "CC0 1.0",
+    "url": "https://freesound.org/people/Voices_Of_Marz/sounds/444445/"
+  },
+  "bridge_creak": {
+    "desc": "a rickety wooden bridge creaking",
+    "toy": null,
+    "set": "story",
+    "seconds": 2.19,
+    "query": "wood creak",
+    "freesound_id": "456814",
+    "title": "Creaking Wood",
+    "author": "Breviceps",
+    "license": "CC0 1.0",
+    "url": "https://freesound.org/people/Breviceps/sounds/456814/"
+  },
+  "munch2": {
+    "desc": "munching (chewing)",
+    "toy": null,
+    "set": "story",
+    "seconds": 3.0,
+    "query": "munching crunching",
+    "freesound_id": "382662",
+    "title": "Chewing.wav",
+    "author": "bbrocer",
+    "license": "CC0 1.0",
+    "url": "https://freesound.org/people/bbrocer/sounds/382662/"
+  },
+  "bridge_creak2": {
+    "desc": "slow creaking planks",
+    "toy": null,
+    "set": "story",
+    "seconds": 3.0,
+    "query": "creaking wood planks",
+    "freesound_id": "802595",
+    "title": "Creaking Floorboards 13 Long Slow",
+    "author": "qubodup",
+    "license": "CC0 1.0",
+    "url": "https://freesound.org/people/qubodup/sounds/802595/"
   }
 }

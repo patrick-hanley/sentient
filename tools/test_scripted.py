@@ -312,6 +312,7 @@ class ReviewFixTests(unittest.TestCase):
                 yield next(replies)
         llm = Llm()
         d, hub, _ = make(llm)
+        d._said_before = lambda _t: False      # this test repeats the same reply on purpose
         keys = [("outdoor ed excited", frozenset({"outdoor", "ed", "excited"}))]
         d.parent = types.SimpleNamespace(notes_block=lambda: "[PRIVATE NOTES] outdoor ed this week", note_keys=lambda: keys)
         said = []

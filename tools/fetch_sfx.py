@@ -68,6 +68,14 @@ SOUNDS = {
     "giggle":      ("child giggle", 1.8, None, "a giggle"),
     "sigh":        ("sighing", 1.8, None, "a sigh"),
     "goat":        ("goat bleating", 1.5, None, "goat bleating"),
+    # Dec 12 (Patrick picked each by ear; longer, faded out at the end): see PICK and FADE_OUT
+    "stream":      ("stream water flowing", 4.0, None, "a rushing stream"),
+    "munch":       ("munching crunching", 3.0, None, "munching (chomp)"),
+    "munch2":      ("munching crunching", 3.0, None, "munching (chewing)"),
+    "big_splash":  ("big splash water", 3.0, None, "something big landing in water"),
+    "troll":       ("troll growl", 3.0, None, "a troll's deep roar"),
+    "bridge_creak": ("wood creak", 3.0, None, "a rickety wooden bridge creaking"),
+    "bridge_creak2": ("creaking wood planks", 3.0, None, "slow creaking planks"),
     "hooves":      ("horse walk wood", 2.0, None, "hooves trip-trapping over a bridge"),
     "puff":        ("air blowing", 1.8, None, "a big huff and puff"),
     "slurp":       ("slurp", 1.2, None, "slurping porridge"),
@@ -98,6 +106,10 @@ HALLOWEEN = {
 # where the kept part starts (seconds) when the loudest part is not the sound wanted: the horse-walk recording begins and
 # ends with a loud rumble, the hoofbeats are in between
 START = {"hooves": 2.4}
+# the exact recording to take from the search (chosen by ear), and sounds that fade out over their last part instead of stopping
+PICK = {"stream": "846435", "munch": "382660", "munch2": "382662", "big_splash": "442773", "troll": "444445",
+        "bridge_creak": "456814", "bridge_creak2": "802595"}
+FADE_OUT = set(PICK)
 SETS = {**{n: ("character" if v[2] else "story") for n, v in SOUNDS.items()}, **{n: "halloween" for n in HALLOWEEN}}
 SOUNDS.update(HALLOWEEN)
 
@@ -117,7 +129,7 @@ def search(query: str) -> list[dict]:
     return out
 
 
-def prepare(raw: bytes, keep_s: float, start_s: float | None = None) -> np.ndarray:
+def prepare(raw: bytes, keep_s: float, start_s: float | None = None, fade_out: bool = False) -> np.ndarray:
     x, sr = sf.read(io.BytesIO(raw), dtype="float32", always_2d=True)
     x = x.mean(axis=1)
     if sr != SR:
@@ -135,6 +147,9 @@ def prepare(raw: bytes, keep_s: float, start_s: float | None = None) -> np.ndarr
         ramp = np.linspace(0, 1, fade, dtype=np.float32)
         x[:fade] *= ramp
         x[-fade:] *= ramp[::-1]
+    if fade_out:     # a long, gentle fade over the last third (at most 1 s), so a longer sound ends softly
+        n = min(len(x) // 3, SR)
+        x[-n:] *= np.linspace(1, 0, n, dtype=np.float32) ** 2
     peak = float(np.abs(x).max()) or 1.0
     return (x * (0.7 / peak) * 32767).astype("<i2")   # same peak level as the voices
 
@@ -155,7 +170,7 @@ def main():
         if name in index and (OUT / f"{name}.wav").exists() and not a.force:
             continue
         try:
-            results = [r for r in search(query) if 0.3 <= r["duration"] <= 16]
+            results = [r for r in search(query) if name in PICK or 0.3 <= r["duration"] <= 16]
         except Exception as e:  # noqa: BLE001
             print(f"{name:12} search failed: {e}")
             continue
@@ -163,9 +178,14 @@ def main():
             print(f"{name:12} no CC0 results for {query!r}")
             continue
         best = max(results[:10], key=lambda r: r["downloads"])
+        if name in PICK:
+            best = next((r for r in results if r["id"] == PICK[name]), None)
+            if best is None:
+                print(f"{name:12} the chosen recording {PICK[name]} is not in the results for {query!r}")
+                continue
         raw = urllib.request.urlopen(urllib.request.Request(best["mp3"], headers=UA), timeout=60).read()
         (DL / f"{name}_{best['id']}.mp3").write_bytes(raw)
-        pcm = prepare(raw, keep_s, START.get(name))
+        pcm = prepare(raw, keep_s, START.get(name), name in FADE_OUT)
         sf.write(OUT / f"{name}.wav", pcm, SR, subtype="PCM_16")
         index[name] = {"desc": desc, "toy": toy, "set": SETS[name], "seconds": round(len(pcm) / SR, 2), "query": query,
                        "freesound_id": best["id"], "title": best["title"], "author": best["user"],

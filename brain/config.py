@@ -327,6 +327,7 @@ FACE_MATCH = 0.40            # SFace cosine; OpenCV suggests 0.363
 PET_MATCH = 0.60
 GREET_COOLDOWN_S = 120
 IDLE_BANTER_S = 30           # 0 disables idle toy-to-toy chatter
+REPEAT_WINDOW_S = 900        # toy chat drops a line the toys already said in the last 15 minutes
 # The child leads (Nov 15, user: "the conversations should center around what the human wants to talk about"): answer the child's
 # subject first and stay on it; questions about the parent's notes are answered; "stop" quiets the toys.
 CHILD_LEADS = os.environ.get("SENTIENT_CHILD_LEADS", "1") == "1"
@@ -340,6 +341,7 @@ STOP_QUIET_S = float(os.environ.get("SENTIENT_STOP_QUIET_S", "600"))            
 STORY_MODE = os.environ.get("SENTIENT_STORY_MODE", "1") == "1"
 STORY_IDLE_S = 60.0          # no reading for this long: back to normal talk
 STORY_REPEAT_S = 10.0        # the same sound is not played again within this time
+STORY_MENTION_REPEAT_S = 45.0   # ...and only its action word ("bleated", not "the goat") brings it back within this time
 STORY_EARS = os.environ.get("SENTIENT_STORY_EARS", "1") == "1"   # the fast streaming recogniser (brain/storyears.py); off = Gemma only
 STORY_EARS_STT = os.environ.get("SENTIENT_STORY_EARS_STT", "1") == "1"   # story mode's words come from the new ears (brain/hear.py) when they are there; 0 = the streaming recogniser
 STORY_EARS_MODEL = OFFLINE / "asr/sherpa-onnx-streaming-zipformer-en-20M-2023-02-17"
@@ -393,7 +395,8 @@ STORY_JOIN_S = 4.0           # pieces of one sentence that arrived as separate t
 STORY_BACKUP_AFTER_S = 8.0   # Gemma's transcript adds a sound only when the fast recogniser started none in this time
 STORY_END_FAST_S = 3.0      # the fast recogniser heard "the end" this recently: the turn skips Gemma's transcription (1 s)
 STORY_CUT_AFTER_S = 1.2      # a story sound that has played this long gives way when the next sound is asked for (0.9: the crow was gone before it was heard)
-STORY_SOUND_MAX_S = 2.5      # a story sound is cut (faded) to this length, so the reading goes on
+STORY_SOUND_MAX_S = 4.0      # a story sound is cut (faded) to this length, so the reading goes on (2.5 until Dec 12: "a little longer")
+STORY_FADE_S = 0.8           # ...over its last this-many seconds
 STORY_CHORUS_MAX = 4         # one sentence names several sounds ("brayed, barked, mewed and crowed"): up to this many, one after another
 STORY_CHORUS_S = 1.3         # ...each cut to this length
 STORY_LEAD_MS = 150          # silence before a story sound: the speakers swallow the first ~0.1 s (Nov 21, Mac mic: a bark at 1/3 level without it)
@@ -412,7 +415,6 @@ def _speaker_bad() -> set:
 SPEAKER_BAD = _speaker_bad()
 STORY_ECHO_RATIO = 0.33      # heard during a story sound at under this share of the child's reading level: the sound itself, ignored
 STORY_ECHO_INSIDE = 0.8      # ...and under this share when the whole utterance lies inside the sound (live Nov 21: the toys' own sounds came in at 50-72%)
-STORY_RECALL_CHARS = 600     # how much of the story the toy is given at "the end" to say one kind thing about it
 STORY_MODEL_SOUNDS = os.environ.get("SENTIENT_STORY_MODEL_SOUNDS", "0") == "1"   # also accept a sound the model proposes (for a model trained on read-aloud scenes)
 # Conversation log for review (brain/convlog.py): RAM only, last CONVLOG_MAX turns; the child's words + the toys' lines
 CONVLOG = os.environ.get("SENTIENT_CONVLOG", "1") == "1"

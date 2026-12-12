@@ -122,6 +122,34 @@ class StoryTests(unittest.TestCase):
             for text, _wait, want in lines:
                 self.assertEqual(story.heard_so_far(text, True), want, f"{name}: {text}")
 
+    def test_billy_goats_gruff_sounds(self):
+        """Live Dec 12: the stream, the munching, the rickety bridge, the troll's own roar and the big splash."""
+        from brain import story
+        for t, want in (("Over a rickety bridge, over a stream.", ["bridge_creak"]), ("They love to eat sweet grass.", ["munch"]),
+                        ("And out from under the bridge loomed the troll.", ["troll"]),
+                        ("Who's that trip trapping over my bridge? he roared.", ["hooves", "dino_roar"]),   # troll_story makes it the troll's
+                        ("Who's that trip trapping over my bridge? roared the troll.", ["hooves", "troll"]),
+                        ("him in his horns and tossing him into the stream below.", ["big_splash"]),
+                        ("The water rushed under the bridge.", ["stream"]), ("The big dinosaur roared.", ["dino_roar"])):
+            self.assertEqual(story.pick_all(t), want, t)
+        self.assertEqual(story.troll_story(["dino_roar"], "a terrible troll lived under the bridge"), ["troll"])
+        self.assertEqual(story.troll_story(["dino_roar"], "a dinosaur met a troll"), ["dino_roar"])
+
+    def test_a_sound_played_lately_comes_back_only_on_its_action(self):
+        from brain import story
+        self.assertEqual(story.pick_all("The little Billy Goat reached the bridge.", rest={"goat"}), [])
+        self.assertEqual(story.heard_so_far("The little Billy Goat reached the bridge.", True, rest={"goat"}), [])
+        self.assertEqual(story.pick_all("The goat bleated loudly.", rest={"goat"}), ["goat"])
+
+    def test_story_recall_keeps_whole_sentences_once(self):
+        from brain import story
+        self.assertEqual(story.recall(["Little Billy Goat.", "Little Billy Goat, middle-sized Billy Goat.", "The end came."]),
+                         "Little Billy Goat, middle-sized Billy Goat. The end came.")
+        long = story.recall([f"Sentence number {i} of the story." for i in range(100)])
+        self.assertIn("Sentence number 0", long)
+        self.assertIn("number 99", long)
+        self.assertIn(" ... ", long)
+
     def test_one_word_one_sound(self):
         from brain import story
         self.assertEqual(story.heard_so_far("The goose honked.", True), ["goose"])
