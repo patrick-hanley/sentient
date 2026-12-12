@@ -47,9 +47,12 @@ def _norm(text: str) -> str:
     return " ".join(re.sub(r"[^a-z0-9 ]", " ", t).split())
 
 
-_ASKS_TOYS = re.compile(r"\b(?:can|could|will|would) you\b|\b(?:read|tell) (?:me|us)\b|\byou (?:read|tell)\b")
+_ASKS_TOYS = re.compile(r"\b(?:can|could|will|would|are|do) you\b|\b(?:read|tell) (?:me|us)\b|\byou (?:read|tell)\b")
 _START = re.compile(r"\b(?:im going to|i am going to|im gonna|i will|ill|let me|i want to|can i|may i|i can) (?:read|tell)\b.{0,30}\b(?:story|book|you)\b"
                     r"|\bread(?:ing)? (?:to )?(?:you|yall|everyone|everybody|the toys)\b.{0,30}\b(?:story|book)\b"
+                    r"|\b(?:were|we are|im|i am|(?:daddy|dad|mommy|mom|mama|papa)(?:s| is)?) (?:reading|telling)\b.{0,30}\b(?:story|book)\b"
+                    r"|\b(?:lets|let us) (?:read|tell)\b.{0,30}\b(?:story|book)\b"
+                    r"|\b(?:going to|gonna|about to|time to) read\b.{0,20}\b(?:story|book)\b"
                     r"|\blisten to (?:my|this|a|the) (?:story|book)\b|\bhear (?:my|this) (?:story|book)\b"
                     r"|^(?:its |ok(?:ay)? |now )*story ?time\b")
 
@@ -66,9 +69,13 @@ def ears_start(text: str) -> bool:
 
 
 def wants_story(text: str) -> bool:
-    """The child is about to read or tell the toys a story (not asking the toys for one)."""
-    t = _norm(text)
-    return bool(t) and len(t.split()) <= 16 and not _ASKS_TOYS.search(t) and bool(_START.search(t))
+    """The child is about to read or tell the toys a story (not asking the toys for one). Any one sentence will do: a long
+    run-on turn ("I'm in the now, Daddy. We're gonna read a story. Okay...", live Dec 12) still starts it."""
+    for part in re.split(r"(?<=[.!?])\s+", text or ""):
+        t = _norm(part)
+        if t and len(t.split()) <= 16 and not _ASKS_TOYS.search(t) and _START.search(t):
+            return True
+    return False
 
 
 _END = re.compile(r"(?:^|[.!?,;]\s*)(?:and\s+)?(?:that'?s\s+|that is\s+)?the end[.!\s]*$|ever after[,.!]?\s+the end[.!\s]*$", re.I)
