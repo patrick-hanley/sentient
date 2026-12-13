@@ -180,6 +180,20 @@ class ChildLeadsTests(unittest.TestCase):
         self.assertEqual(d.turn_lines, [])
         self.assertEqual(len(voices.said), 2)
 
+    def test_a_line_said_twice_in_one_turn_is_spoken_once(self):
+        model = ISpyModel(["SAGE: I see you are looking at me. I see you are looking at me.\nDYNO: Hello! Hello! Are you ready?\n"
+                           "PENNY: I see you are looking at me. Let's play!"], said=["Hi toys!"])
+        d, hub, voices = director(model)
+        d._turn(utt=utt("sage"))
+        self.assertEqual(d.turn_lines, [("sage", "I see you are looking at me."), ("dyno", "Hello! Are you ready?"), ("penny", "Let's play!")])
+
+    def test_asked_to_look_with_the_cameras_off_the_toys_are_told_they_cannot_see(self):
+        model = ISpyModel(["DYNO: My eyes are off right now. What is there?"], said=["Can you look at us and tell us what you see?"])
+        d, hub, voices = director(model)
+        d._can_look = lambda _toy: False
+        d._turn(utt=utt("sage"))
+        self.assertIn("your eyes (cameras) are off right now", model.calls[-1]["text"])
+
     def test_at_the_end_of_a_story_two_toys_talk_about_it(self):
         model = ISpyModel(["DYNO: The troll fell in the stream!\nSAGE: Splash! Which goat did you like best?"],
                           said=["The end."])

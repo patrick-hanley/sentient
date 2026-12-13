@@ -940,6 +940,24 @@ class Director:
                                               maxlen=200)
         return any(p in x or difflib.SequenceMatcher(None, p, x).ratio() >= 0.85 for _t, x in self._recent_said)
 
+    def _unrepeat(self, who, text: str) -> str:
+        """The line without sentences already said this turn: the same toy saying one again ("I see you are looking at me." after
+        "I see you are looking" / "at me.", "Hello! Hello!", live Dec 13), or another toy's line of three words or more."""
+        mine = [_plain(t) for w, t in self.turn_lines if w == who]
+        theirs = {_plain(t) for w, t in self.turn_lines if w != who}
+        keep = []
+        for part in re.split(r"(?<=[.!?])\s+", text.strip()):
+            p = _plain(part)
+            n = len(p.split())
+            if p and (p in mine or n >= 3 and (p in " ".join(mine) or p in theirs)):
+                continue
+            keep.append(part)
+            if p:
+                mine.append(p)
+        if not any(_plain(k) for k in keep) and _plain(text):
+            return ""                            # only a sound tag would be left: the line is a repeat
+        return " ".join(keep)
+
     _FILL = frozenset("a an and are at be but can did do does for from have i i'm in is it it's me my no not of oh ok okay on or so "
                       "that the then there this to too um was we what when with yes you your".split())
 
@@ -1362,6 +1380,10 @@ class Director:
                                                                                self._ispy_secret, self._ispy_seen), 1)
             elif said and looks and camera.wants_look(said):
                 prompt, image = self._look_turn(toy, prompt, scene, said, image, tmp_files, trace)
+            elif said and not story_on and camera.wants_look(said):
+                # no camera to look with: every toy said "I see you!" anyway (live Dec 13); the rule is in the prompt, this turn says it again
+                prompt += ("\n[NOTE] The child asked you to look, but your eyes (cameras) are off right now, so you cannot see anything. "
+                           "Say that kindly and ask the child to tell you what is there. Never claim to see anything.")
             log.info("→ gemma: %s", prompt.replace("\n", " | "))
             notes = self._private_notes()   # added AFTER the log line: notes are never logged
             self._note_turn += 1
@@ -1482,7 +1504,8 @@ class Director:
                 if not self._note_line(text, first=not self.turn_lines):
                     tl["flags"]["note_capped"] = True   # the same parent note again: this line is left out
                     return
-                if not utt and self._said_before(text):
+                text = self._unrepeat(who, text)
+                if not text or not utt and self._said_before(text):
                     tl["flags"]["repeat_dropped"] = tl["flags"].get("repeat_dropped", 0) + 1
                     return
                 self.turn_lines.append((who, text))
