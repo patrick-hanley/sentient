@@ -55,7 +55,7 @@ FEELING = re.compile(
     r"|\bi hit myself\b|\bnobody (?:played|plays|likes|wants|would|cares|came|sat|listens)\b"
     r"|\bno ?one (?:played|plays|likes|wants|cares|came|sat)\b"
     r"|\b(?:never|doesn't|don't|won't|wouldn't|didn't) (?:let me play|plays? with me|like me)\b|\bcan't sit with\b"
-    r"|\b(?:pushed|hit|kicked|bit|punched|teased|bullied|laughed at|yelled at|hurt) me\b|\b(?:was|were|is|are|'s|'re) (?:being )?mean\b"
+    r"|(?<!let it )(?<!let him )(?<!let her )(?<!don't )\b(?:pushed|hit|kicked|bit|punched|teased|bullied|laughed at|yelled at|hurt) me\b|\b(?:was|were|is|are|'s|'re) (?:being )?mean\b"
     r"|\bsaid (?:i'm|i am|my) \w+|\bsaid i can't\b|\btook my (?:turn|spot|toy)\b|\btold my secret\b|\bno more room\b|\bi was last\b"
     r"|\bi sat by myself\b|\b(?:it|that|my \w+) (?:hurts|really hurts|is bleeding)\b|\bi(?:'m| am) bleeding\b|\bit's bleeding\b"
     r"|\bi (?:fell|cut|scraped|bumped|hurt) (?:down|my|myself)\b|\b(?:scratch|cut|bruise|boo-?boo|owie) on my\b|\b(?:bad dream|nightmare)\b"

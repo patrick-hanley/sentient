@@ -36,6 +36,20 @@ NOT_WORDS = {"", "mm", "mhm", "hmm", "hm", "uh", "um", "ah", "oh", "eh", "huh", 
 LINE = re.compile(r"^\s*[*#\-\s]*<?(HEARD|" + "|".join(NAMES.values()) + r")>?\s*[*]*\s*:\s*(.*)$", re.I)
 
 
+_BEDTIME = re.compile(r"\bgood ?night\b|\bnight night\b|\bsweet dreams\b|\b(?:go|going|gonna go|have to go|need to go|time) to (?:bed|sleep)\b"
+                      r"|\bbed ?time\b", re.I)
+_TOY_NAMES = {"dyno", "sage", "penny", "dino", "pumpkin", "penguin"}
+
+
+def _intro_name(text: str) -> str | None:
+    """The child's first name from an introduction: "my name is Ana", "Hi toys, this is Sersha", "I'm Sam." (the whole turn)."""
+    m = (re.search(r"\b(?i:my name is) ([A-Z][a-z]{1,15})\b", text)
+         or re.search(r"\b(?:hi|hello|hey),? (?:toys|guys|everyone|everybody|dyno|sage|penny)[,.!]? (?:this is|meet) ([A-Z][a-z]{1,15})\b", text, re.I)
+         or re.fullmatch(r"\s*(?i:hi[,!.]? )?(?i:i'?m) ([A-Z][a-z]{1,15})[.!]?\s*", text))
+    n = m and m.group(1)
+    return n.capitalize() if n and n.lower() not in _TOY_NAMES else None
+
+
 def _plain(text: str) -> str:
     """A toy line as bare lowercase words (no sound tags, no punctuation), for spotting a repeat."""
     return " ".join(re.findall(r"[a-z0-9']+", re.sub(r"\{[a-z_]+\}", " ", text.lower())))
@@ -453,6 +467,7 @@ class Director:
         self._story_sound_t = (0.0, 0.0)           # when the last story sound played (wall clock)
         self._last_child_t = 0.0                   # when the child last spoke (toy chats wait IDLE_AFTER_CHILD_S after it)
         self.turn_lines: list = []                 # lines handed to speech this turn (recorded even when the speakers are muted)
+        self._child_name = config.CHILD_NAME or None   # the child's first name: set on the Jetson, or learned from an introduction
         self._recent_said = collections.deque(maxlen=200)   # (time, plain words) of every toy line lately, for _said_before
         self.last_look = None                      # the dashboard look: what the recogniser found + annotated frame (popped at once)
         self._since_sound = 99                     # child turns since a reply last opened with a recorded sound
@@ -929,16 +944,18 @@ class Director:
             self._note_raised[k] = [x for x in self._note_raised.get(k, []) if x > self._note_turn - config.NOTE_RAISE_GAP and x != self._note_turn] + [self._note_turn]
         return True
 
-    def _said_before(self, text: str) -> bool:
-        """Toy chat only: this line (or a piece of four words or more) was already said in the last REPEAT_WINDOW_S (live Dec 12:
-        the same "What is the most amazing Native art you have heard about?" and the same jewelry lines three chats running)."""
+    def _said_before(self, text: str, window: float | None = None, words: int = 4) -> bool:
+        """This line (or a piece of `words` words or more) was already said in the last `window` seconds. Toy chat: 4 words in
+        REPEAT_WINDOW_S (live Dec 12: the same "What is the most amazing Native art you have heard about?" three chats running).
+        A child's turn: 5 words in REPEAT_CHILD_S ("I hope you have a super fun time!" three times in four minutes, Dec 13)."""
         p = _plain(text)
-        if len(p.split()) < 4:
+        if len(p.split()) < words:
             return False
         now = time.time()
         self._recent_said = collections.deque(((t, x) for t, x in self._recent_said if now - t < config.REPEAT_WINDOW_S),
                                               maxlen=200)
-        return any(p in x or difflib.SequenceMatcher(None, p, x).ratio() >= 0.85 for _t, x in self._recent_said)
+        w = config.REPEAT_WINDOW_S if window is None else window
+        return any(p in x or difflib.SequenceMatcher(None, p, x).ratio() >= 0.85 for t, x in self._recent_said if now - t < w)
 
     def _unrepeat(self, who, text: str) -> str:
         """The line without sentences already said this turn: the same toy saying one again ("I see you are looking at me." after
@@ -1384,6 +1401,10 @@ class Director:
                 # no camera to look with: every toy said "I see you!" anyway (live Dec 13); the rule is in the prompt, this turn says it again
                 prompt += ("\n[NOTE] The child asked you to look, but your eyes (cameras) are off right now, so you cannot see anything. "
                            "Say that kindly and ask the child to tell you what is there. Never claim to see anything.")
+            if said and utt and not story_on and _BEDTIME.search(said):
+                # "Good night, Dyno" got "I hope you have a super fun night!" and "Bedtime already? That sounds like a big adventure!" (Dec 13)
+                prompt += ("\n[NOTE] The child is saying good night or going to bed. Each toy says good night softly in a few calm words "
+                           "(sleep well, sweet dreams). Nothing exciting, no fun or adventure, no games, no questions.")
             log.info("→ gemma: %s", prompt.replace("\n", " | "))
             notes = self._private_notes()   # added AFTER the log line: notes are never logged
             self._note_turn += 1
@@ -1440,6 +1461,14 @@ class Director:
             speaker = self._speaker_block(vox, toy) if vox else ""      # after the log line: names are never logged
             if speaker:
                 prompt = prompt.replace("[HEARD BY]", speaker + "\n[HEARD BY]", 1)
+            if said and utt and not story_on and (nm := _intro_name(said)):
+                self._child_name = nm            # RAM only, never logged: "Hi toys, this is Sersha", "my name is Ana"
+            if self._child_name:
+                # the toys called her Danny, child, little friend, and said "Good night, scissors!" to a misheard name (Dec 13)
+                n = self._child_name
+                prompt = prompt.replace("[HEARD BY]", f"[CHILD] The child's name is {n}. The ears often mishear it: a word that sounds "
+                                        f"a bit like {n}, or a name that makes no sense there, means {n}. Call the child {n} now and "
+                                        "then, never another name.\n[HEARD BY]", 1)
             if said and utt and not story_on and camera.wants_whoami(said):
                 prompt += "\n" + self._whoami_prompt(named or toy, vox, toy).split("\n", 1)[1]
             prompt = "".join(b + "\n" for b in (notes, topics) if b) + prompt
@@ -1505,7 +1534,7 @@ class Director:
                     tl["flags"]["note_capped"] = True   # the same parent note again: this line is left out
                     return
                 text = self._unrepeat(who, text)
-                if not text or not utt and self._said_before(text):
+                if not text or (self._said_before(text, config.REPEAT_CHILD_S, 5) if utt else self._said_before(text)):
                     tl["flags"]["repeat_dropped"] = tl["flags"].get("repeat_dropped", 0) + 1
                     return
                 self.turn_lines.append((who, text))

@@ -327,6 +327,8 @@ FACE_MATCH = 0.40            # SFace cosine; OpenCV suggests 0.363
 PET_MATCH = 0.60
 GREET_COOLDOWN_S = 120
 IDLE_BANTER_S = 30           # 0 disables idle toy-to-toy chatter
+REPEAT_CHILD_S = 300         # a child's turn drops a line of five words or more said in the last 5 minutes
+CHILD_NAME = os.environ.get("SENTIENT_CHILD_NAME", "").strip()   # the child's first name (on the Jetson only); also learned from "my name is ..."
 REPEAT_WINDOW_S = 900        # toy chat drops a line the toys already said in the last 15 minutes
 # The child leads (Nov 15, user: "the conversations should center around what the human wants to talk about"): answer the child's
 # subject first and stay on it; questions about the parent's notes are answered; "stop" quiets the toys.
