@@ -61,7 +61,7 @@ struct WifiCred { const char* ssid; const char* pass; int channel = 0; };  // ch
 #include "secrets.h"
 static constexpr uint16_t BRAIN_PORT = 5005;
 static constexpr uint16_t ATOM_PORT  = 5006;
-static constexpr const char* FW_VERSION = "toy-client-3.14";
+static constexpr const char* FW_VERSION = "toy-client-3.15";
 
 // ---------- GC0308 camera pins — AtomS3R-CAM ----------
 #define CAM_SIOD   12
@@ -112,6 +112,10 @@ static std::atomic<bool> rx_busy{false};          // /play upload in progress: s
 static std::atomic<bool> local_claim{false};      // the IMU task is filling play_buf with one of the toy's own clips
 static volatile bool   imu_snoring  = false;      // the clip now playing is a soft snore (the brain's speech may cut it)
 static volatile bool   imu_stop_req = false;      // httpd asks the loop task to stop that snore
+// 3.15: power saving (POST /power?save=1|0, or a click wakes it): mic, speaker and camera off, no mic UDP, CPU 80 MHz, WiFi
+// modem sleep. The toy stays on WiFi and keeps saying hello, so the brain still sees it and can wake it. Not kept over a reboot.
+static volatile bool   eco = false;
+static volatile int    eco_req = -1;              // httpd asks the loop task to enter (1) or leave (0) power saving
 static volatile uint32_t play_rate  = SAMPLE_RATE;
 
 static WiFiUDP udp;
@@ -397,6 +401,7 @@ static void take_buf() {
 }
 
 static esp_err_t play_handler(httpd_req_t* req) {
+  if (eco) { httpd_resp_send_err(req, HTTPD_500_INTERNAL_SERVER_ERROR, "power saving"); return ESP_FAIL; }
   take_buf();
   const bool ulaw = query_is(req, "fmt", "ulaw");
   const uint32_t rate = query_int(req, "rate", SAMPLE_RATE);
@@ -473,6 +478,7 @@ static esp_err_t clip_put_handler(httpd_req_t* req) {
 }
 
 static esp_err_t clip_play_handler(httpd_req_t* req) {
+  if (eco) { httpd_resp_send_err(req, HTTPD_500_INTERNAL_SERVER_ERROR, "power saving"); return ESP_FAIL; }
   char name[48] = {0}, q[64];
   if (httpd_req_get_url_query_str(req, q, sizeof(q)) != ESP_OK || httpd_query_key_value(q, "name", name, sizeof(name)) != ESP_OK) {
     httpd_resp_send_err(req, HTTPD_400_BAD_REQUEST, "name");
@@ -618,14 +624,22 @@ static esp_err_t status_handler(httpd_req_t* req) {
   char js[448];
   snprintf(js, sizeof(js),
            "{\"mac\":\"%s\",\"fw\":\"%s\",\"cam\":%d,\"cam_port\":%d,\"cam_on\":%d,\"mic\":%d,\"spk\":%d,\"playing\":%d,\"rssi\":%d,"
-           "\"spk_fix\":%u,\"spk_fail\":%u,\"mic_fix\":%u,\"mic_fail\":%u,\"amp\":%d,\"clips\":%d,\"vol\":%u,\"imu\":%d,\"mic_gain\":[%u,%u,%u,%u,%d]}",
+           "\"spk_fix\":%u,\"spk_fail\":%u,\"mic_fix\":%u,\"mic_fail\":%u,\"amp\":%d,\"clips\":%d,\"vol\":%u,\"imu\":%d,\"mic_gain\":[%u,%u,%u,%u,%d],\"eco\":%d}",
            mac_str, FW_VERSION, cam_ok, cam_port, (int)cam_powered, M5.Mic.isEnabled(), M5.Speaker.isEnabled(),
-           (int)(playing || play_pending), WiFi.RSSI(), spk_fix, spk_fail, mic_fix, mic_fail, has_amp_expander, clip_count(), spk_volume, imu_state(), mic_pga, mic_vol, mic_hpf, mic_ch, mic_sh);
+           (int)(playing || play_pending), WiFi.RSSI(), spk_fix, spk_fail, mic_fix, mic_fail, has_amp_expander, clip_count(), spk_volume, imu_state(), mic_pga, mic_vol, mic_hpf, mic_ch, mic_sh, (int)eco);
   httpd_resp_set_type(req, "application/json");
   return httpd_resp_send(req, js, strlen(js));
 }
 
 // ---------- OTA: POST /update, body = firmware .bin ----------
+static esp_err_t power_handler(httpd_req_t* req) {
+  int v = query_int(req, "save", -1);
+  if (v == 0 || v == 1) eco_req = v;                     // loop() switches: the audio drivers belong to that task
+  char msg[24];
+  snprintf(msg, sizeof(msg), "OK eco %d", v == 0 || v == 1 ? v : (int)eco);
+  return httpd_resp_send(req, msg, strlen(msg));
+}
+
 static volatile bool ota_reboot = false;
 
 static esp_err_t update_handler(httpd_req_t* req) {
@@ -691,6 +705,8 @@ static void start_http() {
   httpd_uri_t upd = { "/update",    HTTP_POST, update_handler,     nullptr };
   httpd_register_uri_handler(server, &upd);
   httpd_register_uri_handler(server, &vol);
+  httpd_uri_t pwr = { "/power",     HTTP_POST, power_handler,      nullptr };
+  httpd_register_uri_handler(server, &pwr);
   httpd_uri_t mic = { "/mic",       HTTP_POST, mic_handler,        nullptr };
   httpd_register_uri_handler(server, &mic);
   httpd_register_uri_handler(server, &cpu);
@@ -788,7 +804,7 @@ static void imu_load_cal() {
 
 // Plays /clips/<name> from flash on this toy, never over the brain's speech. Returns false if it could not start.
 static bool local_clip(const char* name, bool soft) {
-  if (playing || play_pending || rx_busy.load() || !fs_ok) return false;
+  if (eco || playing || play_pending || rx_busy.load() || !fs_ok) return false;
   local_claim.store(true);
   if (rx_busy.load()) { local_claim.store(false); return false; }   // an upload got there first
   size_t got = load_clip(name);
@@ -1107,6 +1123,27 @@ static void boot_selftest() {
   }
 }
 
+static void eco_set(bool on) {
+  if (on == eco) return;
+  if (on) {
+    eco = true;                                          // play handlers refuse from here on
+    while (playing || play_pending) { if (play_pending) do_playback(); else delay(5); }
+    while (M5.Mic.isRecording()) M5.delay(1);
+    M5.Mic.end(); M5.Speaker.end();
+    if (cam_mu && xSemaphoreTake(cam_mu, pdMS_TO_TICKS(2000))) { cam_power_off(); xSemaphoreGive(cam_mu); }
+    M5.Display.setBrightness(0);
+    WiFi.setSleep(true);
+    setCpuFrequencyMhz(80);
+  } else {
+    setCpuFrequencyMhz(240);
+    WiFi.setSleep(false);
+    M5.Display.setBrightness(128);
+    mic_on();
+    eco = false;
+  }
+  Serial.printf("Power saving %s\n", on ? "ON" : "off");
+}
+
 void setup() {
   Serial.begin(115200);
   delay(300);
@@ -1221,6 +1258,12 @@ void loop() {
   }
 
   if (ota_reboot) { delay(500); ESP.restart(); }
+  if (eco_req >= 0) { int r = eco_req; eco_req = -1; eco_set(r == 1); if (brain_known) send_text(brain_ip, r ? "POWER save" : "POWER on"); }
+  if (eco) {                                             // no mic, no playback: the loop only keeps WiFi, UDP and the button
+    if (M5.BtnA.wasClicked()) eco_req = 0;
+    delay(20);
+    return;
+  }
   if (lp_req) { lp_req = false; loop_probe_run(); }
   if (play_pending) do_playback();
   stream_mic();

@@ -465,6 +465,11 @@ class AtomHub:
                 a = self.by_addr.get((ip, port)) or self.by_ip.get(ip)
                 if a:
                     self.on_button(a.toy, data.decode().split()[-1])
+            elif data.startswith(b"POWER"):      # firmware 3.15: power saving switched (also by a click on a saving toy)
+                a = self.by_addr.get((ip, port)) or self.by_ip.get(ip)
+                if a:
+                    a.flags["eco"] = "1" if data.split()[-1] == b"save" else "0"
+                    log.info("%s power saving %s", a.toy, a.flags["eco"] == "1" and "ON" or "off")
 
     # ---------- HTTP ----------
     def capture(self, toy: str, timeout: float = 3.0, force: bool = False) -> bytes | None:
@@ -513,6 +518,22 @@ class AtomHub:
             return False
         a.flags["vol"] = str(vol)
         return True
+
+    def set_power(self, toy: str, save: bool) -> bool:
+        """Power saving on the Atom (firmware 3.15+): mic, speaker and camera off until ?save=0 or a click."""
+        a = self.atoms.get(toy)
+        if not a:
+            return False
+        try:
+            with self._http.open(urllib.request.Request(f"http://{a.base}/power?save={int(save)}", data=b"", method="POST"),
+                                 timeout=5) as r:
+                ok = r.read().startswith(b"OK")
+        except (urllib.error.URLError, OSError, TimeoutError) as e:
+            log.warning("power on %s failed: %s", toy, e)
+            return False
+        if ok:
+            a.flags["eco"] = "1" if save else "0"
+        return ok
 
     def clear_clips(self, toy: str) -> None:
         a = self.atoms.get(toy)

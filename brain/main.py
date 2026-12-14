@@ -164,6 +164,10 @@ def make_handler(hub, eyes, director, rec, voices):
             elif u.path == "/speaker" and q.get("toy") in config.TOYS and q.get("vol", "").isdigit():
                 ok = hub.set_volume(q["toy"], int(q["vol"]))
                 return self._send(200 if ok else 502, "ok" if ok else "toy unreachable")
+            elif u.path == "/power" and q.get("save") in ("0", "1"):
+                # power saving on every online toy (firmware 3.15+): mic, speaker, camera off; ?save=0 wakes them
+                res = {t: hub.set_power(t, q["save"] == "1") for t in hub.online()}
+                return self._send(200 if all(res.values()) else 502, json.dumps(res), "application/json")
             elif u.path == "/muteall":
                 online = hub.online()
                 want = q.get("on")   # on=1 always mutes, on=0 always restores; no parameter toggles (dashboard button)
