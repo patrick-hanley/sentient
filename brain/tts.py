@@ -174,7 +174,7 @@ class Voices:
         if t.get("lead_ms"):
             spec["lead"] = t["lead_ms"]
         if self.sounds.affects(text):    # lines with sound effects (and "Rawr!") render differently now
-            spec["sfx"] = 1
+            spec["sfx"] = self.sounds.fingerprint(text, toy)
         return hashlib.sha1(json.dumps(spec, sort_keys=True).encode()).hexdigest()
 
     def clip_id(self, toy: str, text: str) -> str:

@@ -148,6 +148,17 @@ CUES: dict[str, tuple[str, str]] = {
     "hooves": (r"tr[ia]m?p\w* tr[ia]m?p\w*|clip ?clop\w*|cli(?:p|ck) ?clo(?:p|ck)\w*|clipp\w* clopp\w*|hoof ?beats?|hoo(?:fs|ves) (?:clattered|pounded|thundered)|gallop\w*|trott\w*", r""),
     "puff": (r"huff\w*|puff\w*|bl(?:ow|ew|own) (?:\w+ )?house (?:in|down)", r""),
     "slurp": (r"slurp\w*|lapp(?:ed|ing) (?:it )?up", r"porridge"),
+    "sword": (r"clash\w*|clang\w*|drew (?:his|her|the|a) sword", r"swords?"),
+    "drum": (r"drumm\w*|beat (?:\w+ )?drums?", r"drums?"),
+    "bicycle_bell": (r"(?:bicycle|bike) bell|ding ding", r"bicycles?|bikes?"),
+    "piano": (r"play\w* (?:the |a |her |his )?piano", r"pianos?"),
+    "rusty_squeak": (r"rusty|squeak\w* (?:hinges?|gate|door)", r""),
+    "rocking_chair": (r"rock(?:ed|ing|s) (?:\w+ )?(?:back and forth|to and fro|chair)", r""),
+    "rocket": (r"blast\w* off|lift ?off|rocket (?:launched|zoomed|flew|took off)", r"rockets?|spaceships?"),
+    "cry": (r"sobb\w*|weeping|wept|crying|burst into tears", r""),       # not "cried": mostly someone speaking
+    # these two before crack: "crackled", "the egg cracked"
+    "fire_crackle": (r"crackl\w*", r"fireplace|bonfires?|campfires?"),
+    "egg_crack": (r"hatch\w*|(?<=egg )(?:crack\w*|broke)|crack\w* (?:\w+ )?eggs?", r""),
     "crack": (r"crack\w*|(?:broke|broken) (?:\w+ ){0,2}(?:in|to|into) (?:two|half|pieces|bits)|snapped in (?:two|half)", r""),
     "snore_big": (r"snor\w*|fast asleep|sound asleep", r""),
     "trumpet": (r"trumpet\w*|fanfare|bugles?", r"procession|parade"),
@@ -164,7 +175,7 @@ CUES: dict[str, tuple[str, str]] = {
     "splash": (r"splash\w*|(?:jumped|fell|dived|dove|leaped|hopped|tumbled|tossed|threw|thrown|pushed)(?: \w+){0,2} in(?:to)? the (?:water|pond|lake|river|stream|sea|ocean|pool|puddle|pot|well)", r""),
     "bubbles": (r"bubbl\w*", r""),
     "clock": (r"tick\w* ?tock|ticking|clock struck|clock chimed", r"(?<!clip )(?<!click )clocks?"),   # "clip clock" is clip-clop misheard (live Dec 12)
-    "school_bell": (r"school bell|bell rang|bell rings", r""),
+    "school_bell": (r"school bell|(?<!bicycle )(?<!bike )bell (?:rang|rings)", r""),
     "applause": (r"clapp\w*|applau\w*|cheered|cheering", r""),
     "yawn": (r"yawn\w*", r""),
     "giggle": (r"giggl\w*|laughed|laughing", r""),
@@ -280,14 +291,14 @@ def heard_so_far(text: str, final: bool, available=None, skip=(), rest=()) -> li
     return sorted(found, key=found.get)
 
 
-# one sound, several recordings that take turns (Dec 12, Patrick: "for the troll sound, you can have multiple sounds including
-# the dyno"): the cue table names the first, the others play in turn
-VARIANTS = {"troll": ("troll", "dino_roar"), "munch": ("munch", "munch2"), "bridge_creak": ("bridge_creak", "bridge_creak2")}
+# One sound, several recordings that take turns: "owl", "owl2", "owl3" (tools/import_sounds.py numbers them). A sound can also
+# borrow another's (Dec 12, Patrick: "for the troll sound, you can have multiple sounds including the dyno").
+BORROWS = {"troll": ("dino_roar",)}
 
 
 def variant(name: str, n: int, available=None) -> str:
     """The n-th recording of this sound that exists."""
-    have = [v for v in VARIANTS.get(name, (name,)) if available is None or v in available] or [name]
+    have = [v for root in (name, *BORROWS.get(name, ())) for v in sorted(available or (), key=lambda v: (len(v), v)) if re.fullmatch(root + r"\d*", v)] or [name]
     return have[n % len(have)]
 
 

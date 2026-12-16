@@ -135,6 +135,35 @@ class StoryTests(unittest.TestCase):
         self.assertEqual(story.troll_story(["dino_roar"], "a terrible troll lived under the bridge"), ["troll"])
         self.assertEqual(story.troll_story(["dino_roar"], "a dinosaur met a troll"), ["dino_roar"])
 
+    def test_recordings_of_one_sound_take_turns_and_are_played_not_spoken(self):
+        """Dec 16: "{munch2}" was read out as a word instead of playing the second recording."""
+        from brain import sfx, story
+        have = {"owl", "owl2", "owl3", "troll", "dino_roar", "dino_growl", "bridge_creak", "bridge_creak2"}
+        self.assertEqual([story.variant("owl", n, have) for n in range(4)], ["owl", "owl2", "owl3", "owl"])
+        self.assertEqual([story.variant("troll", n, have) for n in range(2)], ["troll", "dino_roar"])
+        self.assertEqual(story.variant("bee", 1, have), "bee")
+        sounds = sfx.Sounds()
+        for name in sounds.pcm:
+            self.assertEqual(sounds.segments("{%s}" % name), [("sfx", name)])
+
+    def test_new_noises_have_story_words(self):
+        from brain import story
+        for t, want in (("Their swords clashed.", ["sword"]), ("The egg cracked open.", ["egg_crack"]), ("The fire crackled.", ["fire_crackle"]),
+                        ("The chair cracked.", ["crack"]), ("She sat down and sobbed.", ["cry"]), ("Come back! cried the wolf.", ["wolf"]),
+                        ("He beat his drum.", ["drum"]), ("The rocket blasted off.", ["rocket"]), ("Her bicycle bell rang.", ["bicycle_bell"])):
+            self.assertEqual(story.pick_all(t), want, t)
+
+    def test_importing_liked_sounds(self):
+        from tools.import_sounds import plan
+        index = {n: {"freesound_id": i} for n, i in (("owl", "1"), ("wolf", "2"), ("puff", "3"), ("dog", "4"), ("dog2", "5"))}
+        library = {i: {"name": n, "verdict": v} for i, n, v in (("1", "owl", "keep"), ("10", "owl", "keep"), ("2", "wolf", "bad"), ("20", "wolf", "keep"), ("3", "puff", "bad"),
+                                                                ("5", "dog", "bad"), ("6", "drum", "keep"), ("7", "dog", "keep"), ("8", "pig", "bad"))}
+        put, remove, stuck = plan(index, library)
+        self.assertEqual(put, {"owl": "1", "owl2": "10", "wolf": "20", "dog2": "7", "drum": "6"})
+        self.assertEqual((remove, stuck), ([], ["puff"]))
+        after = {n: {"freesound_id": i} for n, i in {**{n: v["freesound_id"] for n, v in index.items()}, **put}.items()}
+        self.assertEqual(plan(after, library), (put, [], ["puff"]))       # a second run changes nothing
+
     def test_a_sound_played_lately_comes_back_only_on_its_action(self):
         from brain import story
         self.assertEqual(story.pick_all("The little Billy Goat reached the bridge.", rest={"goat"}), [])

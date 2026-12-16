@@ -184,7 +184,7 @@ INLINE_NAME = re.compile(r"^\s*[*]*(" + "|".join(NAMES.values()) + r")\s*[*]*\s*
 BY_NAME = {v.upper(): k for k, v in NAMES.items()}
 STUCK = re.compile(r"\b(\w+)\b((?:[\s,;.!]+\1\b){3,})", re.I)      # the same word four or more times in a row ("Ho ho ho!" is fine)
 INLINE_SPLIT = re.compile(r"(?<=[.!?])\s+(?=[*]*(?:" + "|".join(NAMES.values()) + r")\s*[*]*\s*:)", re.I)
-LEAD_TAG = re.compile(r"^\s*\{([a-z_]+)\}\s*")
+LEAD_TAG = re.compile(r"^\s*\{([a-z_]+\d*)\}\s*")
 SOUND_ASKED = re.compile(r"\b(?:sounds?|noises?|roar|rawr|growl|honk|sing|song|loud|pretend|animal|make a|what does|how does)\b", re.I)
 
 
@@ -447,7 +447,7 @@ class Director:
         self.convlog = convlog.ConvLog()           # what was said, per turn, for review (RAM only)
         self._quiet_until = 0.0                    # the child said stop: no toy-to-toy chat until then
         self._story_until = 0.0                    # story mode (brain/story.py): the child reads, the toys only add sounds
-        self._story_var: dict[str, int] = {}      # which recording of a sound plays next (story.VARIANTS)
+        self._story_var: dict[str, int] = {}      # which recording of a sound plays next (story.variant)
         self._story_text: list[str] = []           # the story so far (RAM only), for one kind line at "the end"
         self._story_last: dict = {}                # sound -> when it last played (no bark on every sentence)
         self._story_n = 0

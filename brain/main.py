@@ -306,7 +306,7 @@ def make_clip_sync(hub, voices, director):
         lines += [greet] if greet else []
         rank = {"character": 0, "story": 1, "halloween": 2}   # store in this order; the rest streams
         snd = sorted(voices.sounds.names(toy), key=lambda n: (rank.get(voices.sounds.index[n].get("set"), 1), n))
-        lines += ["{%s}" % n for n in snd]
+        lines += ["{%s}" % n for n in snd if not n[-1].isdigit()]     # second recordings only play in stories, which stream
         has_imu = _fw_at_least(hub.atoms[toy].flags, 3, 5)
         needed = {voices.clip_id(toy, x) for x in lines} | {"hello"}
         if has_imu:

@@ -5,6 +5,7 @@ A spoken "Rawr!" becomes Dyno's growl sound, since TTS makes it sound bad.
 """
 from __future__ import annotations
 
+import hashlib
 import json
 import logging
 import re
@@ -15,7 +16,7 @@ import numpy as np
 from . import config
 
 log = logging.getLogger("sfx")
-TAG = re.compile(r"\{([a-z_]+)\}")
+TAG = re.compile(r"\{([a-z_]+\d*)\}")        # "{munch2}" is the second recording of munch
 RAWR = re.compile(r"\b(?:r+a+w+r+|g+r+r+)\b[!.,]*", re.I)   # "Rawr!", "Grrr" -> growl sound
 ROAR = re.compile(r"\bROAR\b[!.,]*")                       # shouted ROAR -> big roar
 SLEEP_ONLY = ("snore_",)
@@ -68,13 +69,17 @@ class Sounds:
                 self.index.pop(name)
         log.info("%d sound effects loaded", len(self.pcm))
 
+    def fingerprint(self, text: str, toy: str | None = None) -> str:
+        """Changes when a recording this line plays is replaced, so its stored clip is rendered again."""
+        return hashlib.sha1(b"".join(self.pcm[v] for kind, v in self.segments(text, toy) if kind == "sfx")).hexdigest()[:12]
+
     def names(self, toy: str | None = None) -> list[str]:
         """Story sounds plus the toy's own creature sounds (all sounds if toy is None)."""
         return sorted(n for n, v in self.index.items() if toy is None or v.get("toy") in (None, toy))
 
     def prompt_list(self) -> str:
         shown = {n: v for n, v in self.index.items() if not n.startswith(SLEEP_ONLY) and not n[-1].isdigit()}   # snores are for
-                                                   # sleeping toys; "munch2" is a second recording of munch (story.VARIANTS)
+                                                   # sleeping toys; "munch2" is a second recording of munch (story.variant)
         story = ", ".join(n for n, v in shown.items() if not v.get("toy") and v.get("set") != "halloween")
         spooky = ", ".join(n for n, v in shown.items() if v.get("set") == "halloween")
         own = "; ".join(f"{t.upper()}: {', '.join(n for n, v in shown.items() if v.get('toy') == t)}"
