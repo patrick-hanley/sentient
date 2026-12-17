@@ -153,6 +153,16 @@ class StoryTests(unittest.TestCase):
                         ("He beat his drum.", ["drum"]), ("The rocket blasted off.", ["rocket"]), ("Her bicycle bell rang.", ["bicycle_bell"])):
             self.assertEqual(story.pick_all(t), want, t)
 
+    def test_peter_and_the_wolf_sounds(self):
+        from brain import story
+        for line, want in (("A little bird sang in a tall tree", ["little_bird"]), ("A cat crept through the long grass", ["tiptoe", "grass_swish"]),
+                           ("He took Peter home and locked the gate", ["key_lock"]), ("The wolf growled", ["wolf_growl"]), ("The bear growled", ["dino_growl"]),
+                           ("The wolf swallowed her in one gulp", ["gulp"]), ("He ate it all up", []), ("The hunters came out of the woods, shooting their guns", ["timpani"]),
+                           ("They all marched to the zoo", ["marching"]), ("The violins play for Peter", ["strings"]), ("The kettledrums are the hunters", ["timpani"])):
+            self.assertEqual(story.pick_all(line), want, line)
+        self.assertEqual(story.heard_so_far("The little bird flew away", True), ["little_bird"])
+        self.assertEqual(story.heard_so_far("The wolf growled", True), ["wolf_growl"])
+
     def test_importing_liked_sounds(self):
         from tools.import_sounds import plan
         index = {n: {"freesound_id": i} for n, i in (("owl", "1"), ("wolf", "2"), ("puff", "3"), ("dog", "4"), ("dog2", "5"))}

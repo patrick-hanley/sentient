@@ -131,8 +131,21 @@ CUES: dict[str, tuple[str, str]] = {
     "knock": (r"knock\w*|rapped (?:on|at)|tapp(?:ed|ing) (?:on|at) the (?:door|window)", r""),
     "doorbell": (r"door ?bell|rang the bell|ding dong", r""),
     "door_creak": (r"creak\w*|door (?:slowly )?(?:opened|swung)|opened the (?:\w+ )?(?:door|gate)", r""),
-    "footsteps": (r"foot ?steps?|tip ?toe\w*|stomp\w*|tramp(?:ed|ing|led|ling)|(?:up|down) ?(?:the )?stairs", r""),
-    "birds": (r"chirp\w*|tweet\w*|birds? (?:sang|sing|sings|singing)", r"birds?|robins?|sparrows?"),
+    "footsteps": (r"foot ?steps?|stomp\w*|tramp(?:ed|ing|led|ling)|(?:up|down) ?(?:the )?stairs", r""),
+    "birds": (r"chirp\w*|tweet\w*|(?<!little )(?<!small )(?<!tiny )birds? (?:sang|sing|sings|singing)", r"(?<!little )(?<!small )(?<!tiny )birds?|robins?|sparrows?"),
+    "little_bird": (r"chirp\w*|tweet\w*|twitter\w*|birds? (?:sang|sing|sings|singing)", r"(?:little|small|tiny) birds?|birdie"),      # after birds: a chirp is the little bird's when there is one
+    "tiptoe": (r"tip ?toe\w*|crept|creep(?:s|ing)?|sneak(?:s|ed|ing)?|snuck", r""),
+    "running": (r"running(?! water)|ran (?:away|off|after|for|as fast)|chas(?:ed|es|ing)|raced|dashed", r""),
+    "grass_swish": (r"through the (?:\w+ ){0,2}(?:grass|meadow)|swish\w*", r"meadows?"),
+    "key_lock": (r"lock(?:ed|s|ing)? (?:\w+ ){0,3}(?:gate|door)|(?:gate|door) (?:\w+ )?locked|turned the key|unlock\w*", r""),
+    "gate_slam": (r"(?:slam\w*|bang\w*|shut) (?:\w+ ){0,2}(?:gate|door)|(?:gate|door) (?:\w+ )?(?:slammed|banged)", r""),
+    "grumble": (r"grumbl\w*|grumpy|mutter\w*|scold\w*|grand(?:father|pa|dad) was (?:\w+ )?(?:angry|cross)", r""),
+    "gulp": (r"gulp\w*|swallow(?:ed|ing)?|ate (?:her|him|them) (?:all )?(?:up|whole)", r""),
+    "rope": (r"lasso\w*|(?:tied|pulled|tighten\w*|lowered|let down) (?:\w+ ){0,3}rope", r"ropes?"),
+    "wolf_whimper": (r"whimper\w*|whin(?:ed|es|ing)", r""),
+    "hooray": (r"hooray|hurrah|hurray|yay", r""),
+    "marching_band": (r"marching band|band (?:marched|played)", r"parades?"),
+    "marching": (r"march(?:ed|es|ing)", r""),
     "owl": (r"hoot\w*", r"owls?"),
     "dog": (r"bark\w*|woof|bow ?wow", r"dogs?|pupp(?:y|ies)|hounds?"),
     "donkey": (r"bray\w*|hee ?haw", r"donkeys?"),
@@ -150,9 +163,19 @@ CUES: dict[str, tuple[str, str]] = {
     "puff": (r"huff\w*|puff\w*|bl(?:ow|ew|own) (?:\w+ )?house (?:in|down)", r""),
     "slurp": (r"slurp\w*|lapp(?:ed|ing) (?:it )?up", r"porridge"),
     "sword": (r"clash\w*|clang\w*|drew (?:his|her|the|a) sword", r"swords?"),
-    "drum": (r"drumm\w*|beat (?:\w+ )?drums?", r"drums?"),
+    "drum_roll": (r"drum ?rolls?", r""),
+    # the hunters' guns: the kettledrums, as in Prokofiev's orchestra
+    "timpani": (r"kettle ?drums?|timpani|hunters? (?:\w+ ){0,3}(?:shot|shooting|fired|firing)|(?:shot|shooting|fired|firing) (?:\w+ ){0,3}guns?", r""),
+    "drum": (r"drumm\w*|beat (?:\w+ )?drums?", r"(?<!kettle )drums?(?! ?rolls?)"),
+    "hunting_horn": (r"blew (?:\w+ ){0,3}horns?|hunting horns?", r"hunters?|huntsm[ae]n"),
+    "french_horn": (r"play\w* (?:\w+ )?(?:french )?horns?|horns? (?:play\w*|sounded)", r"french horns?"),
+    "flute": (r"play\w* (?:\w+ )?flutes?|flutes? play\w*", r"flutes?"),
+    "oboe": (r"play\w* (?:\w+ )?oboes?|oboes? play\w*", r"oboes?"),
+    "clarinet": (r"play\w* (?:\w+ )?clarinets?|clarinets? play\w*", r"clarinets?"),
+    "bassoon": (r"play\w* (?:\w+ )?bassoons?|bassoons? play\w*", r"bassoons?"),
+    "strings": (r"(?:violins|strings|orchestra) (?:\w+ )?play\w*", r"violins|orchestra"),
     "bicycle_bell": (r"(?:bicycle|bike) bell|ding ding", r"bicycles?|bikes?"),
-    "fiddle": (r"play\w* (?:the |a |an |her |his )?(?:\w+ )?(?:fiddle|violin)|fiddle (?:played|sang)", r"fiddles?|violins?"),
+    "fiddle": (r"play\w* (?:the |a |an |her |his )?(?:\w+ )?(?:fiddle|violin)|fiddle (?:played|sang)", r"fiddles?|violin"),
     "piano": (r"play\w* (?:the |a |her |his )?piano", r"pianos?"),
     "rusty_squeak": (r"rusty|squeak\w* (?:hinges?|gate|door)", r""),
     "rocking_chair": (r"rock(?:ed|ing|s) (?:\w+ )?(?:back and forth|to and fro|chair)", r""),
@@ -163,11 +186,12 @@ CUES: dict[str, tuple[str, str]] = {
     "egg_crack": (r"hatch\w*|(?<=egg )(?:crack\w*|broke)|crack\w* (?:\w+ )?eggs?", r""),
     "crack": (r"crack\w*|(?:broke|broken) (?:\w+ ){0,2}(?:in|to|into) (?:two|half|pieces|bits)|snapped in (?:two|half)", r""),
     "snore_big": (r"snor\w*|fast asleep|sound asleep", r""),
-    "trumpet": (r"trumpet\w*|fanfare|bugles?", r"procession|parade"),
+    "trumpet": (r"trumpet\w*|fanfare|bugles?", r"procession"),
     "crowd": (r"murmur\w*|whisper\w* to (?:one )?another|all the people|the whole (?:town|city|crowd)", r"crowds?"),
     "rooster": (r"cock a doodle doo|crowed|crowing", r"roosters?|cocks?|cockerels?|cocky|\w+ky lock\w*|cock\w*lock\w*"),
     "frog": (r"ribbit\w*|croak\w*", r"frogs?|toads?"),
     "wolf": (r"howl\w*", r"wolf|wolves"),
+    "wolf_growl": (r"growl\w*|snarl\w*", r"wolf|wolves"),      # a growl with a wolf in the sentence
     "bee": (r"buzz\w*", r"bees?"),
     # something big lands in the water (the troll tossed into the stream): before the small splash
     "big_splash": (r"ker ?splash\w*|(?:toss\w*|threw|thrown|throw\w*|fell|falls?|falling|fallen|crash\w*|plung\w*|plopp?\w*|dropp?\w*|"
@@ -267,7 +291,7 @@ def heard_so_far(text: str, final: bool, available=None, skip=(), rest=()) -> li
     word may be half of a longer one ("boo" of "book", "cat" of "cattle"), so until a pause (final) a name at the very end
     waits for the next word, and so does a short action word."""
     t = _norm(text)
-    found, acts, named = {}, {}, set()
+    found, acts, things, named = {}, {}, {}, set()
     for name, (act, thing) in _RX.items():
         if (available is not None and name not in available) or name in skip:
             continue
@@ -284,12 +308,22 @@ def heard_so_far(text: str, final: bool, available=None, skip=(), rest=()) -> li
                     named.add(name)
                     break
                 found[name] = min(found.get(name, m.start()), m.start())
-                acts.setdefault(m.start(), []).append(name) if strong else named.add(name)
+                if strong:
+                    acts.setdefault(m.start(), []).append(name)
+                else:
+                    named.add(name)
+                    things.setdefault(m.end(), []).append((m.start(), name))
                 break
     for same in acts.values():       # one word, one sound: "honked" is the penguin's if a penguin is in the sentence, else the
         keep = next((n for n in same if n in named), same[0])     # first in the table (the goose)
         for n in same:
             if n != keep:
+                found.pop(n, None)
+    did = {n for same in acts.values() for n in same if n in found}
+    for same in things.values():     # one name, one sound: "the little bird" is not also any bird, "the wolf growled" does not also howl
+        keep = next((n for _at, n in same if n in did), min(same, key=lambda s: s[0])[1])
+        for _at, n in same:
+            if n != keep and n not in did:
                 found.pop(n, None)
     return sorted(found, key=found.get)
 

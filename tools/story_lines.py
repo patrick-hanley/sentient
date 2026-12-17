@@ -51,7 +51,7 @@ STORIES = {
         ("Then Goldilocks went upstairs and fell fast asleep in the little bed.", 6, ["footsteps", "snore_big"]),
         ("Somebody has been eating my porridge, said the great big bear in his great, rough, gruff voice.", 6, ["slurp", "dino_growl"]),
         ("Somebody has been sitting in my chair, and has broken it all to pieces, cried the little wee bear.", 6, ["crack", "dino_growl"]),
-        ("Goldilocks woke up, jumped out of the window, and ran away.", 4, []),
+        ("Goldilocks woke up, jumped out of the window, and ran away.", 4, ["running"]),
     ],
     "henny_penny": [   # AU05, Jacobs
         ("One day Henny Penny was picking up corn in the yard when, whack, an acorn hit her upon the head.", 6, ["hen", "pumpkin_thump"]),
