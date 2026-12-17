@@ -131,7 +131,7 @@ CUES: dict[str, tuple[str, str]] = {
     "knock": (r"knock\w*|rapped (?:on|at)|tapp(?:ed|ing) (?:on|at) the (?:door|window)", r""),
     "doorbell": (r"door ?bell|rang the bell|ding dong", r""),
     "gate_creak": (r"(?:opened|pushed|swung|unlatched) (?:\w+ ){0,3}gate|gate (?:\w+ )?(?:creak\w*|squeak\w*|opened|swung)", r""),
-    "door_creak": (r"creak\w*|door (?:slowly )?(?:opened|swung)|opened the (?:\w+ )?door", r""),
+    "door_creak": (r"(?<!gate )creak\w*|door (?:slowly )?(?:opened|swung)|opened the (?:\w+ )?door", r""),
     "footsteps": (r"foot ?steps?|stomp\w*|tramp(?:ed|ing|led|ling)|(?:up|down) ?(?:the )?stairs", r""),
     "birds": (r"chirp\w*|tweet\w*|(?<!little )(?<!small )(?<!tiny )birds? (?:sang|sing|sings|singing)", r"(?<!little )(?<!small )(?<!tiny )birds?|robins?|sparrows?"),
     "little_bird": (r"chirp\w*|tweet\w*|twitter\w*|birds? (?:sang|sing|sings|singing)", r"(?:little|small|tiny) birds?|birdie"),      # after birds: a chirp is the little bird's when there is one
