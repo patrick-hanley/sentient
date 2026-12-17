@@ -2518,5 +2518,113 @@
     "license": "CC0 1.0",
     "url": "https://freesound.org/people/jedg/sounds/505827/",
     "set": "story"
+  },
+  "big_splash7": {
+    "desc": "something big landing in water",
+    "toy": null,
+    "seconds": 3.0,
+    "query": "big splash water",
+    "freesound_id": "637974",
+    "title": "water splashes big hand slaps spray and wave.flac",
+    "author": "kyles",
+    "license": "CC0 1.0",
+    "url": "https://freesound.org/people/kyles/sounds/637974/",
+    "set": "story"
+  },
+  "bird_wings": {
+    "desc": "a bird flapping its wings",
+    "toy": null,
+    "seconds": 2.1,
+    "query": "bird wings flapping",
+    "freesound_id": "561009",
+    "title": "Light Wing Flap",
+    "author": "TurboFool",
+    "license": "CC0 1.0",
+    "url": "https://freesound.org/people/TurboFool/sounds/561009/",
+    "set": "story"
+  },
+  "cat7": {
+    "desc": "a cat meowing",
+    "toy": null,
+    "seconds": 1.2,
+    "query": "cat meow",
+    "freesound_id": "331626",
+    "title": "Cat Purring and Meowing",
+    "author": "Sirkoto51",
+    "license": "CC0 1.0",
+    "url": "https://freesound.org/people/Sirkoto51/sounds/331626/",
+    "set": "story"
+  },
+  "flute3": {
+    "desc": "a flute playing",
+    "toy": null,
+    "seconds": 4.0,
+    "query": "flute melody",
+    "freesound_id": "336302",
+    "title": "JpFlute 75.wav",
+    "author": "visual",
+    "license": "CC0 1.0",
+    "url": "https://freesound.org/people/visual/sounds/336302/",
+    "set": "story"
+  },
+  "gate_creak2": {
+    "desc": "a garden gate creaking",
+    "toy": null,
+    "seconds": 2.5,
+    "query": "gate creak",
+    "freesound_id": "637583",
+    "title": "gate big rusty metal door garage open heavy creak rattle.flac",
+    "author": "kyles",
+    "license": "CC0 1.0",
+    "url": "https://freesound.org/people/kyles/sounds/637583/",
+    "set": "story"
+  },
+  "hooray3": {
+    "desc": "children shouting hooray",
+    "toy": null,
+    "seconds": 1.8,
+    "query": "yay",
+    "freesound_id": "162395",
+    "title": "yay.mp3",
+    "author": "zut50",
+    "license": "CC0 1.0",
+    "url": "https://freesound.org/people/zut50/sounds/162395/",
+    "set": "story"
+  },
+  "key_lock3": {
+    "desc": "a key turning in a lock",
+    "toy": null,
+    "seconds": 2.0,
+    "query": "key lock",
+    "freesound_id": "452551",
+    "title": "auto trunk insert key lock unlock open close recorded from inside.wav",
+    "author": "kyles",
+    "license": "CC0 1.0",
+    "url": "https://freesound.org/people/kyles/sounds/452551/",
+    "set": "story"
+  },
+  "running2": {
+    "desc": "running feet",
+    "toy": null,
+    "seconds": 3.0,
+    "query": "running footsteps",
+    "freesound_id": "689180",
+    "title": "Running_Footsteps.wav",
+    "author": "Nitromonkey101",
+    "license": "CC0 1.0",
+    "url": "https://freesound.org/people/Nitromonkey101/sounds/689180/",
+    "set": "story"
+  },
+  "timpani3": {
+    "desc": "kettledrums booming",
+    "toy": null,
+    "seconds": 3.0,
+    "query": "timpani",
+    "freesound_id": "578574",
+    "title": "Timpani Crescendo",
+    "author": "nomiqbomi",
+    "license": "CC0 1.0",
+    "url": "https://freesound.org/people/nomiqbomi/sounds/578574/",
+    "set": "story"
   }
 }

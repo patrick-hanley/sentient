@@ -135,6 +135,7 @@ CUES: dict[str, tuple[str, str]] = {
     "footsteps": (r"foot ?steps?|stomp\w*|tramp(?:ed|ing|led|ling)|(?:up|down) ?(?:the )?stairs", r""),
     "birds": (r"chirp\w*|tweet\w*|(?<!little )(?<!small )(?<!tiny )birds? (?:sang|sing|sings|singing)", r"(?<!little )(?<!small )(?<!tiny )birds?|robins?|sparrows?"),
     "little_bird": (r"chirp\w*|tweet\w*|twitter\w*|birds? (?:sang|sing|sings|singing)", r"(?:little|small|tiny) birds?|birdie"),      # after birds: a chirp is the little bird's when there is one
+    "bird_wings": (r"flap\w* (?:\w+ ){0,2}wings?|wings? (?:\w+ )?(?:flap\w*|beat\w*)|flutter\w*|(?:bird|duck|owl|robin) (?:\w+ )?(?:flew|flies)", r""),
     "tiptoe": (r"tip ?toe\w*|crept|creep(?:s|ing)?|sneak(?:s|ed|ing)?|snuck", r""),
     "running": (r"running(?! water)|ran (?:away|off|after|for|as fast)|chas(?:ed|es|ing)|raced|dashed", r""),
     "grass_swish": (r"through the (?:\w+ ){0,2}(?:grass|meadow)|swish\w*", r"meadows?"),
