@@ -119,7 +119,8 @@ def asks_toy(text: str, name_rx: str) -> bool:
 
 # sound -> (what the thing DOES, the thing itself). An action ("barked") beats a mention ("the dog").
 CUES: dict[str, tuple[str, str]] = {
-    "thunder": (r"thunder\w*|lightning", r"storm\w*"),
+    "thunder": (r"thunder\w*|lightning", r""),
+    "storm": (r"storm (?:raged|rages|raging|blew|came|broke|howled)|stormy", r"storms?"),
     "stream": (r"rush\w* (?:\w+ )?(?:water|stream|river)|babbl\w*|gurgl\w*|burbl\w*|(?:stream|river|brook|creek|water) "
                r"(?:rushed|flowed|ran|runs|flows|rushes|roared)", r"streams?|rivers?|brooks?|creeks?|waterfalls?|rapids"),
     "munch": (r"munch\w*|chew\w*|chomp\w*|nibbl\w*|crunch\w*|graz(?:e|ed|es|ing)|(?:eat|eats|ate|eating|eaten|nibbl\w*) "
@@ -151,6 +152,7 @@ CUES: dict[str, tuple[str, str]] = {
     "sword": (r"clash\w*|clang\w*|drew (?:his|her|the|a) sword", r"swords?"),
     "drum": (r"drumm\w*|beat (?:\w+ )?drums?", r"drums?"),
     "bicycle_bell": (r"(?:bicycle|bike) bell|ding ding", r"bicycles?|bikes?"),
+    "fiddle": (r"play\w* (?:the |a |an |her |his )?(?:\w+ )?(?:fiddle|violin)|fiddle (?:played|sang)", r"fiddles?|violins?"),
     "piano": (r"play\w* (?:the |a |her |his )?piano", r"pianos?"),
     "rusty_squeak": (r"rusty|squeak\w* (?:hinges?|gate|door)", r""),
     "rocking_chair": (r"rock(?:ed|ing|s) (?:\w+ )?(?:back and forth|to and fro|chair)", r""),
@@ -174,7 +176,8 @@ CUES: dict[str, tuple[str, str]] = {
                    r""),
     "splash": (r"splash\w*|(?:jumped|fell|dived|dove|leaped|hopped|tumbled|tossed|threw|thrown|pushed)(?: \w+){0,2} in(?:to)? the (?:water|pond|lake|river|stream|sea|ocean|pool|puddle|pot|well)", r""),
     "bubbles": (r"bubbl\w*", r""),
-    "clock": (r"tick\w* ?tock|ticking|clock struck|clock chimed", r"(?<!clip )(?<!click )clocks?"),   # "clip clock" is clip-clop misheard (live Dec 12)
+    "clock_chime": (r"clock (?:struck|strikes|chimed|chimes)|struck (?:one|two|three|four|five|six|seven|eight|nine|ten|eleven|twelve|midnight)|stroke of midnight", r""),
+    "clock": (r"tick\w* ?tock|ticking", r"(?<!clip )(?<!click )clocks?"),   # "clip clock" is clip-clop misheard (live Dec 12)
     "school_bell": (r"school bell|(?<!bicycle )(?<!bike )bell (?:rang|rings)", r""),
     "applause": (r"clapp\w*|applau\w*|cheered|cheering", r""),
     "yawn": (r"yawn\w*", r""),
