@@ -160,7 +160,7 @@ class StoryTests(unittest.TestCase):
                            ("The wolf swallowed her in one gulp", ["gulp"]), ("He ate it all up", []), ("The hunters came out of the woods, shooting their guns", ["timpani"]),
                            ("They all marched to the zoo", ["marching"]), ("The violins play for Peter", ["strings"]), ("The kettledrums are the hunters", ["timpani"])):
             self.assertEqual(story.pick_all(line), want, line)
-        self.assertEqual(story.heard_so_far("The little bird flew away", True), ["little_bird"])
+        self.assertEqual(story.heard_so_far("The little bird flew away", True), ["little_bird", "bird_wings"])
         self.assertEqual(story.heard_so_far("The wolf growled", True), ["wolf_growl"])
 
     def test_importing_liked_sounds(self):
