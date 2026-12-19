@@ -9,8 +9,10 @@ Settings: `STORY_*` in `brain/config.py`. On by default (`SENTIENT_STORY_MODE=0`
 
 ## What it does
 - "I'm going to read you a story" turns it on. While it is on, no toy speaks over the reading.
-- After each sentence the brain plays at most one recorded sound that fits the words ("the rain fell" plays rain), or nothing.
-  A sentence that names several sounds ("brayed, barked, mewed and crowed") gets up to four, one after another.
+- After each sentence the brain plays the recorded sounds that fit the words ("the rain fell" plays rain), or nothing.
+  A sentence that calls for several ("brayed, barked, mewed and crowed", or "a swim in the pond in the meadow") gets up to
+  four, one after another. Named things count as well as sound words (Dec 18).
+- A "not" silences what follows it to the end of its clause: "the dog did not bark" and "she did not see the wolf" play nothing.
 - "The end" turns it off and one toy says one kind thing about the story.
 - "Stop" quiets the toys as always. A question to a toy by name gets one short answer.
 - No reading for 60 s returns the toys to normal talk.

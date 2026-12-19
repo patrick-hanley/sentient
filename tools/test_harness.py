@@ -125,11 +125,11 @@ class StoryTests(unittest.TestCase):
     def test_billy_goats_gruff_sounds(self):
         """Live Dec 12: the stream, the munching, the rickety bridge, the troll's own roar and the big splash."""
         from brain import story
-        for t, want in (("Over a rickety bridge, over a stream.", ["bridge_creak"]), ("They love to eat sweet grass.", ["munch"]),
+        for t, want in (("Over a rickety bridge, over a stream.", ["bridge_creak", "stream"]), ("They love to eat sweet grass.", ["munch"]),
                         ("And out from under the bridge loomed the troll.", ["troll"]),
                         ("Who's that trip trapping over my bridge? he roared.", ["hooves", "dino_roar"]),   # troll_story makes it the troll's
                         ("Who's that trip trapping over my bridge? roared the troll.", ["hooves", "troll"]),
-                        ("him in his horns and tossing him into the stream below.", ["big_splash"]),
+                        ("him in his horns and tossing him into the stream below.", ["big_splash", "stream"]),
                         ("The water rushed under the bridge.", ["stream"]), ("The big dinosaur roared.", ["dino_roar"])):
             self.assertEqual(story.pick_all(t), want, t)
         self.assertEqual(story.troll_story(["dino_roar"], "a terrible troll lived under the bridge"), ["troll"])
@@ -155,10 +155,10 @@ class StoryTests(unittest.TestCase):
 
     def test_peter_and_the_wolf_sounds(self):
         from brain import story
-        for line, want in (("A little bird sang in a tall tree", ["little_bird"]), ("A cat crept through the long grass", ["tiptoe", "grass_swish"]),
+        for line, want in (("A little bird sang in a tall tree", ["little_bird"]), ("A cat crept through the long grass", ["cat", "tiptoe", "grass_swish"]),
                            ("He took Peter home and locked the gate", ["key_lock"]), ("The wolf growled", ["wolf_growl"]), ("The bear growled", ["dino_growl"]),
-                           ("The wolf swallowed her in one gulp", ["gulp"]), ("He ate it all up", []), ("The hunters came out of the woods, shooting their guns", ["timpani"]),
-                           ("They all marched to the zoo", ["marching"]), ("The violins play for Peter", ["strings"]), ("The kettledrums are the hunters", ["timpani"])):
+                           ("The wolf swallowed her in one gulp", ["wolf", "gulp"]), ("He ate it all up", []), ("The hunters came out of the woods, shooting their guns", ["hunting_horn", "timpani"]),
+                           ("They all marched to the zoo", ["marching"]), ("The violins play for Peter", ["strings"]), ("The kettledrums are the hunters", ["timpani", "hunting_horn"])):
             self.assertEqual(story.pick_all(line), want, line)
         self.assertEqual(story.heard_so_far("The little bird flew away", True), ["little_bird", "bird_wings"])
         self.assertEqual(story.heard_so_far("The wolf growled", True), ["wolf_growl"])
@@ -197,6 +197,31 @@ class StoryTests(unittest.TestCase):
         self.assertEqual(story.pick("The penguin honked."), "penguin_honk")
         self.assertEqual(story.heard_so_far("He gobbled it all up.", True), [])            # eating, not a turkey
         self.assertEqual(story.heard_so_far("The bridge groaned.", True), [])              # not a ghost
+
+    def test_one_sentence_several_sounds(self):
+        """Dec 18, Patrick: a sentence that names two things gets both sounds, on the turn path as on the streaming one."""
+        from brain import story
+        peter = "She was glad that Peter had not closed the gate and decided to take a nice swim in the deep pond in the meadow"
+        for t, want in ((peter, ["splash", "grass_swish"]), ("The dog barked at the cat.", ["dog", "cat"]),
+                        ("The wolf huffed and puffed, but he could not get the house down.", ["wolf", "puff"]),
+                        ("The donkey brayed, the dog barked, the cat mewed and the rooster crowed.", ["donkey", "dog", "cat", "rooster"]),
+                        ("The dog, the cat, the cow, the pig and the sheep went to town.", ["dog", "cat", "cow", "pig"]),     # four at most
+                        ("The penguin honked.", ["penguin_honk"]), ("The goose honked.", ["goose"])):
+            self.assertEqual(story.pick_all(t), want, t)
+        import story_lines
+        for name, lines in story_lines.STORIES.items():      # both paths choose alike
+            for text, _wait, _want in lines:
+                self.assertEqual(story.pick_all(text), story.heard_so_far(text, True)[:4], f"{name}: {text}")
+
+    def test_a_not_silences_the_sound(self):
+        """Dec 18, Patrick: "if there is a not, it shouldn't do it": named things as well as sound words, to the end of the clause."""
+        from brain import story
+        for t, want in (("The dog did not bark.", []), ("Peter had not closed the gate and the duck quacked.", ["duck"]),
+                        ("She did not see the wolf.", []), ("There was no dog, and the cat mewed.", ["cat"]),
+                        ("There was no dog, the cat mewed.", ["cat"]), ("there was no dog the cat mewed", []),      # the phone hears no commas
+                        ("He never heard the owl but the frog croaked.", ["frog"]), ("A face like three rainy days.", [])):
+            self.assertEqual(story.pick_all(t), want, t)
+            self.assertEqual(story.heard_so_far(t, True), want, t)
 
     def test_story_words_are_not_commands(self):
         from brain import story

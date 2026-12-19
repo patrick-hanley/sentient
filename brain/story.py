@@ -1,7 +1,7 @@
 """Story mode: the child reads (or tells) a story aloud and the toys only add sounds.
 
 "I'm going to read you a story" turns it on. While it is on, a toy never speaks over the reading: after each sentence the
-brain plays at most ONE recorded sound that fits the words ("the rain fell" -> rain), or nothing. "The end" turns it off and
+brain plays the recorded sounds that fit the words ("the rain fell" -> rain), up to four, or nothing. "The end" turns it off and
 a toy says one kind thing about the story; "stop" quiets the toys as always; a question to a toy by name gets one short answer.
 
 The sound is chosen here, in code, from the child's words (the model only reports them). Nothing here is logged or stored.
@@ -200,7 +200,7 @@ CUES: dict[str, tuple[str, str]] = {
                    r"knock\w*|butt\w*|flung|fling\w*|hurl\w*|landed|sank|sunk)(?: \w+){0,3} in(?:to)? the (?:\w+ )?(?:water|stream|"
                    r"river|lake|pond|sea|ocean)|(?:disappeared|vanished|sank|sunk|went) (?:down )?(?:under|beneath|into) the (?:\w+ )?water",
                    r""),
-    "splash": (r"splash\w*|(?:jumped|fell|dived|dove|leaped|hopped|tumbled|tossed|threw|thrown|pushed)(?: \w+){0,2} in(?:to)? the (?:water|pond|lake|river|stream|sea|ocean|pool|puddle|pot|well)", r""),
+    "splash": (r"splash\w*|swim(?:s|ming)?|swam|(?:jumped|fell|dived|dove|leaped|hopped|tumbled|tossed|threw|thrown|pushed)(?: \w+){0,2} in(?:to)? the (?:water|pond|lake|river|stream|sea|ocean|pool|puddle|pot|well)", r""),
     "bubbles": (r"bubbl\w*", r""),
     "clock_chime": (r"clock (?:struck|strikes|chimed|chimes)|struck (?:one|two|three|four|five|six|seven|eight|nine|ten|eleven|twelve|midnight)|stroke of midnight", r""),
     "clock": (r"tick\w* ?tock|ticking", r"(?<!clip )(?<!click )clocks?"),   # "clip clock" is clip-clop misheard (live Dec 12)
@@ -232,6 +232,29 @@ CUES: dict[str, tuple[str, str]] = {
 _RX = {name: tuple(re.compile(rf"\b(?:{p})\b") if p else None for p in pair) for name, pair in CUES.items()}
 _NOT = re.compile(r"\b(?:no|not|never|without|didnt|did not|wasnt|isnt|couldnt|wouldnt|stopped)(?: \w+)?$")
 _LIKE = re.compile(r"\blike(?: \w+){0,2}$")     # "a face like three rainy days": a comparison, nothing is raining
+# Dec 18, Patrick: "if there is a not, it shouldn't do it". A not-word silences what follows it to the end of its clause: a
+# comma, a semicolon, or one of these words. ("stopped" stays in _NOT only: "the cart stopped by the river" is still a river.)
+_NOT_CLAUSE = re.compile(r"\b(?:no|not|never|without|cannot|cant|wont|dont|(?:did|does|was|were|is|are|has|have|had|could|would|should)nt)\b")
+_CLAUSE_WORD = re.compile(r"\b(?:and|but|so|then)\b")
+_CLAUSE_MARK = re.compile(r"[,;]")
+
+
+def _clauses(text: str) -> tuple[str, list[int]]:
+    """(_norm(text), where each clause starts in it). The marks are found before _norm takes the punctuation away; a
+    recogniser that writes no commas (the streaming one, a phone's) leaves only the words."""
+    t, starts = "", [0]
+    for piece in _CLAUSE_MARK.split(text or ""):
+        piece = _norm(piece)
+        if piece:
+            t += (" " if t else "") + piece
+            starts.append(len(t))
+    starts += [m.end() for m in _CLAUSE_WORD.finditer(t)]
+    return t, sorted(set(starts))
+
+
+def _silenced(t: str, starts: list[int], at: int) -> bool:
+    """A not-word stands between the start of this clause and the match at `at`."""
+    return bool(_NOT_CLAUSE.search(t[max(s for s in starts if s <= at):at]))
 
 
 def pick(text: str, available=None, skip=(), rest=()) -> str | None:
@@ -264,27 +287,10 @@ def pick(text: str, available=None, skip=(), rest=()) -> str | None:
 
 
 def pick_all(text: str, available=None, skip=(), most: int = 4, rest=()) -> list[str]:
-    """Every sound the words call for, in the order they are read: "the donkey brayed, the dog barked, the cat mewed and
-    the rooster crowed" is four sounds. Only actions count here (a sentence that merely mentions a dog and a cat gets one
-    sound from pick). Fewer than two actions: the single best sound, as pick gives it."""
-    t = _norm(text)
-    found = {}
-    for name, (act, thing) in _RX.items():
-        if act is None or (available is not None and name not in available) or name in skip:
-            continue
-        for m in act.finditer(t):
-            before = t[:m.start()].rstrip()
-            if _LIKE.search(before) or _NOT.search(before):
-                continue
-            other = next((n for n, at in found.items() if at == m.start()), None)     # one word, one sound
-            if other is None or (thing is not None and thing.search(t)):
-                found.pop(other, None)
-                found[name] = m.start()
-            break
-    if len(found) >= 2:
-        return sorted(found, key=found.get)[:most]
-    one = pick(text, available, skip, rest)
-    return [one] if one else []
+    """Every sound the words call for, in the order they are read, `most` at the most: "the donkey brayed, the dog barked,
+    the cat mewed and the rooster crowed" is four sounds, and so is a sentence that only names four things (Dec 18, Patrick:
+    the gate and the swim of one Peter and the Wolf sentence). The same choice heard_so_far makes at a pause."""
+    return heard_so_far(text, True, available, skip, rest)[:most]
 
 
 def heard_so_far(text: str, final: bool, available=None, skip=(), rest=()) -> list[str]:
@@ -293,17 +299,21 @@ def heard_so_far(text: str, final: bool, available=None, skip=(), rest=()) -> li
     the pause cost a second, and the recogniser often gets the verb wrong ("mewed" came out as "hued", live Nov 21). The last
     word may be half of a longer one ("boo" of "book", "cat" of "cattle"), so until a pause (final) a name at the very end
     waits for the next word, and so does a short action word."""
-    t = _norm(text)
+    t, starts = _clauses(text)
     found, acts, things, named = {}, {}, {}, set()
     for name, (act, thing) in _RX.items():
         if (available is not None and name not in available) or name in skip:
             continue
+        quiet = False
         for strong, rx in ((True, act), (False, thing)):
-            if rx is None:
+            if rx is None or quiet:
                 continue
             for m in rx.finditer(t):
                 before = t[:m.start()].rstrip()
-                if _LIKE.search(before) or (strong and _NOT.search(before)):
+                if _LIKE.search(before):
+                    continue
+                if _silenced(t, starts, m.start()) or (strong and _NOT.search(before)):
+                    quiet = quiet or strong       # "the dog did not bark": no bark, and no bark for the word "dog" either
                     continue
                 if not final and m.end() == len(t) and (not strong or m.end() - m.start() < 5):
                     continue
