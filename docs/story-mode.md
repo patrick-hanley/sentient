@@ -19,6 +19,14 @@ Settings: `STORY_*` in `brain/config.py`. On by default (`SENTIENT_STORY_MODE=0`
 
 The sound is chosen in code from the child's words; the model only reports the words. Nothing is logged or stored.
 
+## The same sounds on a phone
+
+[Storybook Ears](https://patrick-hanley.github.io/storybook-ears/) is a web page that does this on a phone, with no toys and no brain: it listens on the phone itself and plays the same recordings. Its code is in its own repo, [patrick-hanley/storybook-ears](https://github.com/patrick-hanley/storybook-ears).
+
+The sounds and the words for them are still edited only here, in `brain/story.py` and `offline/sfx`. After a change, run `tools/sync.py` in that repo: it copies the recordings and the rules across and checks 615 sentences against this repo's own answers.
+
+Measured on one iPhone on Dec 18 2026 (iOS 27.2.1, 2.3 minutes, 11 sentences): the words arrived 579 ms after the last word, in the middle case.
+
 ## How it stays within a second
 (Before Nov 28; kept as the fallback. See "Nov 28" below.)
 
